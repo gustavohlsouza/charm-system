@@ -1,0 +1,354 @@
+import { useState } from "react";
+import { useNavigate } from "@tanstack/react-router";
+import {
+  Plus,
+  ArrowRight,
+  ChevronLeft,
+  ChevronRight,
+  CalendarDays,
+  Users,
+  Wallet,
+  TrendingUp,
+  Check,
+  Sparkles,
+  UserPlus,
+  CircleDollarSign,
+  Sprout,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { useCharm } from "@/features/charm/store";
+import {
+  dateLabel,
+  localDay,
+  parseDay,
+  money,
+  periodTotals,
+  monthRange,
+} from "@/features/charm/logic";
+import { PageHeading, StatCard, Panel, AppointmentTable, EmptyState } from "./shared";
+import { RevenueChart } from "./charts";
+export function OverviewPage() {
+  const { data, today, openEditor } = useCharm();
+  const navigate = useNavigate();
+  const [selected, setSelected] = useState<string | null>(null);
+  const [period, setPeriod] = useState("week");
+  const selectedDay = selected ?? today;
+  const range = monthRange(today);
+  const monthly = periodTotals(data, range.start, range.end);
+  const daily = periodTotals(data, today, today);
+  const allToday = data.appointments.filter((a) => a.date === today && a.status !== "cancelado");
+  const appointments = data.appointments
+    .filter((a) => a.date === selectedDay && ["pendente", "confirmado"].includes(a.status))
+    .sort((a, b) => a.time.localeCompare(b.time));
+  const chartData = Array.from({ length: period === "week" ? 7 : 14 }, (_, i) => {
+    const date = parseDay(today);
+    date.setDate(date.getDate() - (period === "week" ? 6 : 13) + i);
+    const day = localDay(date);
+    const totals = periodTotals(data, day, day);
+    return {
+      label: dateLabel(day, { day: "2-digit", month: "2-digit" }),
+      income: totals.income,
+      expenses: totals.expenses,
+    };
+  });
+  const popular = data.services
+    .map((service) => ({
+      ...service,
+      count: data.appointments.filter((a) => a.serviceId === service.id && a.status === "concluido")
+        .length,
+    }))
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 3);
+  const bookedValue = allToday.reduce((sum, a) => sum + a.price, 0);
+  const completedCount = allToday.filter((a) => a.status === "concluido").length;
+  return (
+    <>
+      <PageHeading
+        title="Um belo dia para cuidar."
+        subtitle={`Confira o que espera por você nesta ${dateLabel(today, { weekday: "long" })}.`}
+        action={
+          <Button className="h-10" onClick={() => openEditor({ kind: "appointment" })}>
+            <Plus />
+            Novo agendamento
+          </Button>
+        }
+      />
+      <div className="stat-grid">
+        <StatCard
+          label="Faturamento do dia"
+          value={money(daily.income)}
+          icon={Wallet}
+          color="sage"
+          note={
+            <>
+              <TrendingUp className="size-3 text-sage" />
+              <span>{daily.completed.length} atendimentos concluídos</span>
+            </>
+          }
+        />
+        <StatCard
+          label="Atendimentos hoje"
+          value={String(allToday.length).padStart(2, "0")}
+          icon={CalendarDays}
+          color="terracotta"
+          note={
+            <>
+              <span className="text-sage">{completedCount} concluídos</span>
+              <span>· {allToday.length - completedCount} na agenda</span>
+            </>
+          }
+        />
+        <StatCard
+          label="Clientes cadastradas"
+          value={String(data.clients.length).padStart(2, "0")}
+          icon={Users}
+          color="rose"
+          note="Cada uma com uma história especial"
+        />
+        <StatCard
+          label="Saldo do mês"
+          value={money(monthly.balance)}
+          icon={TrendingUp}
+          color="gold"
+          note={`Entradas e despesas de ${dateLabel(today, { month: "long" })}`}
+        />
+      </div>
+      <div className="dashboard-grid">
+        <div className="dashboard-primary">
+          <Panel
+            title="Próximos atendimentos"
+            subtitle={
+              selectedDay === today
+                ? "Tudo preparado para receber bem."
+                : dateLabel(selectedDay, { day: "numeric", month: "long" })
+            }
+            action={
+              <span className="rounded bg-muted px-2 py-1 text-[10px] text-muted-foreground">
+                {appointments.length} agendados
+              </span>
+            }
+          >
+            <AppointmentTable appointments={appointments.slice(0, 5)} compact />
+            <div className="panel-footer">
+              <span>{selectedDay === today ? "Sua agenda de hoje" : dateLabel(selectedDay)}</span>
+              <Button
+                variant="link"
+                className="h-auto p-0 text-[11px]"
+                onClick={() => navigate({ to: "/agenda", search: { date: selectedDay } })}
+              >
+                Ver agenda completa
+                <ArrowRight className="size-3.5" />
+              </Button>
+            </div>
+          </Panel>
+          <Panel
+            title="Faturamento"
+            subtitle="Acompanhe o movimento do seu salão."
+            action={
+              <select
+                className="form-select h-8 text-[10px]"
+                aria-label="Período do gráfico"
+                value={period}
+                onChange={(e) => setPeriod(e.target.value)}
+              >
+                <option value="week">Últimos 7 dias</option>
+                <option value="fortnight">Últimos 14 dias</option>
+              </select>
+            }
+          >
+            <div className="mb-2 flex gap-5 px-6 text-[10px] text-muted-foreground">
+              <span className="flex items-center gap-1.5">
+                <span className="size-1.5 rounded-full bg-sage" />
+                Entradas
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span className="size-1.5 rounded-full bg-primary" />
+                Despesas
+              </span>
+            </div>
+            <RevenueChart data={chartData} />
+            <div className="panel-footer">
+              <span>Um olhar para os seus resultados</span>
+              <Button
+                variant="link"
+                className="h-auto p-0 text-[11px]"
+                onClick={() => navigate({ to: "/financeiro" })}
+              >
+                Ir para financeiro
+                <ArrowRight className="size-3.5" />
+              </Button>
+            </div>
+          </Panel>
+          <Panel
+            title="Serviços mais procurados"
+            subtitle="Os favoritos das suas clientes."
+            action={<Sparkles className="size-4 text-gold" />}
+          >
+            {popular.some((s) => s.count > 0) ? (
+              <div className="pb-5">
+                {popular.map((s) => (
+                  <div className="popular-service" key={s.id}>
+                    <div className="mb-2 flex justify-between text-[11px]">
+                      <span>{s.name}</span>
+                      <span className="text-muted-foreground">{s.count} atendimentos</span>
+                    </div>
+                    <progress
+                      aria-label={s.name}
+                      className="service-progress"
+                      value={s.count}
+                      max={popular[0]?.count || 1}
+                    />
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <EmptyState message="Os serviços concluídos aparecerão aqui." />
+            )}
+          </Panel>
+        </div>
+        <div className="dashboard-secondary">
+          <MiniCalendar today={today} selected={selectedDay} onSelect={setSelected} />
+          <Panel title="Um novo começo" subtitle="Pequenas ações, uma rotina mais leve.">
+            <div className="px-3 pb-4">
+              <Button
+                variant="ghost"
+                className="quick-action"
+                onClick={() => openEditor({ kind: "appointment" })}
+              >
+                <span className="stat-icon color-terracotta">
+                  <CalendarDays />
+                </span>
+                Novo agendamento
+                <ChevronRight />
+              </Button>
+              <Button
+                variant="ghost"
+                className="quick-action"
+                onClick={() => openEditor({ kind: "client" })}
+              >
+                <span className="stat-icon color-sage">
+                  <UserPlus />
+                </span>
+                Nova cliente
+                <ChevronRight />
+              </Button>
+              <Button
+                variant="ghost"
+                className="quick-action"
+                onClick={() => openEditor({ kind: "transaction" })}
+              >
+                <span className="stat-icon color-gold">
+                  <CircleDollarSign />
+                </span>
+                Novo lançamento
+                <ChevronRight />
+              </Button>
+            </div>
+          </Panel>
+          <div className="day-summary">
+            <Sprout className="day-summary-icon size-6" />
+            <h2 className="text-sm font-medium text-sage">Seu dia, em equilíbrio</h2>
+            <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
+              {allToday.length
+                ? `${allToday.length} momentos de cuidado reservados para hoje. Que cada um seja especial.`
+                : "Sua agenda está livre para novos momentos de cuidado."}
+            </p>
+            <div className="mt-5 flex justify-between border-t border-sage/15 pt-4 text-[10px]">
+              <span className="text-muted-foreground">Valor previsto do dia</span>
+              <span className="font-medium text-sage">{money(bookedValue)}</span>
+            </div>
+            <div className="mt-3 flex items-center gap-1.5 text-[10px] text-sage">
+              <Check className="size-3" />
+              {completedCount} cuidados finalizados
+            </div>
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}
+function MiniCalendar({
+  today,
+  selected,
+  onSelect,
+}: {
+  today: string;
+  selected: string;
+  onSelect: (day: string) => void;
+}) {
+  const { data } = useCharm();
+  const [month, setMonth] = useState<string | null>(null);
+  const current = parseDay(month ?? today);
+  const first = new Date(current.getFullYear(), current.getMonth(), 1);
+  const last = new Date(current.getFullYear(), current.getMonth() + 1, 0);
+  const move = (n: number) =>
+    setMonth(localDay(new Date(current.getFullYear(), current.getMonth() + n, 1)));
+  return (
+    <Panel
+      title={dateLabel(localDay(current), { month: "long", year: "numeric" }).replace(/^./, (c) =>
+        c.toUpperCase(),
+      )}
+      action={
+        <div className="flex">
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-6"
+            aria-label="Mês anterior"
+            onClick={() => move(-1)}
+          >
+            <ChevronLeft className="size-3.5" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-6"
+            aria-label="Próximo mês"
+            onClick={() => move(1)}
+          >
+            <ChevronRight className="size-3.5" />
+          </Button>
+        </div>
+      }
+    >
+      <div className="calendar-widget">
+        <div className="calendar-week">
+          {["D", "S", "T", "Q", "Q", "S", "S"].map((day, i) => (
+            <span key={i}>{day}</span>
+          ))}
+          {Array.from({ length: first.getDay() }, (_, i) => (
+            <span key={`blank-${i}`} />
+          ))}
+          {Array.from({ length: last.getDate() }, (_, i) => {
+            const day = localDay(new Date(current.getFullYear(), current.getMonth(), i + 1));
+            const hasEvents = data.appointments.some(
+              (a) => a.date === day && a.status !== "cancelado",
+            );
+            return (
+              <Button
+                key={day}
+                variant="ghost"
+                className={`calendar-day ${day === selected ? "selected" : ""} ${hasEvents ? "has-events" : ""}`}
+                aria-label={dateLabel(day)}
+                aria-pressed={day === selected}
+                onClick={() => onSelect(day)}
+              >
+                {i + 1}
+              </Button>
+            );
+          })}
+        </div>
+        <div className="mt-4 flex justify-center gap-4 border-t pt-4 text-[9px] text-muted-foreground">
+          <span className="flex items-center gap-1.5">
+            <span className="size-1.5 rounded-full bg-primary" />
+            Dia selecionado
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span className="size-1 rounded-full bg-primary" />
+            Agendamentos
+          </span>
+        </div>
+      </div>
+    </Panel>
+  );
+}

@@ -28,3 +28,9 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Application architecture
+- Keep the TanStack Start route architecture with a shared root shell and one leaf per screen; this preserves platform routing and SSR.
+- Place domain types, pure rules and repository adapters in `src/features/charm`; this separates persistence from presentation for future backend integration.
+- Access local storage only after hydration or in event handlers, through the repository interface; this prevents SSR failures and makes persistence replaceable.
+- Complete appointments and linked income atomically through the domain helper; the appointment identifier prevents duplicate income entries.

@@ -1,0 +1,85 @@
+import { z } from "zod";
+import type { CharmData } from "./types";
+const color = z.enum(["terracotta", "sage", "rose", "gold", "blue"]);
+const id = z.string().min(1);
+const schema = z.object({
+  clients: z.array(
+    z.object({
+      id,
+      name: z.string(),
+      phone: z.string(),
+      email: z.string(),
+      birthday: z.string(),
+      notes: z.string(),
+    }),
+  ),
+  professionals: z.array(
+    z.object({
+      id,
+      name: z.string(),
+      specialty: z.string(),
+      phone: z.string(),
+      color,
+      commission: z.number().min(0).max(100),
+      active: z.boolean(),
+    }),
+  ),
+  services: z.array(
+    z.object({
+      id,
+      name: z.string(),
+      category: z.enum(["cabelo", "unhas", "estética", "maquiagem", "outros"]),
+      duration: z.number().positive(),
+      price: z.number().nonnegative(),
+      color,
+      active: z.boolean(),
+    }),
+  ),
+  appointments: z.array(
+    z.object({
+      id,
+      clientId: id,
+      professionalId: id,
+      serviceId: id,
+      date: z.string(),
+      time: z.string(),
+      duration: z.number().positive(),
+      price: z.number().nonnegative(),
+      status: z.enum(["pendente", "confirmado", "concluido", "cancelado"]),
+      notes: z.string(),
+    }),
+  ),
+  transactions: z.array(
+    z.object({
+      id,
+      type: z.enum(["entrada", "despesa"]),
+      description: z.string(),
+      category: z.string(),
+      amount: z.number().positive(),
+      date: z.string(),
+      payment: z.string(),
+      appointmentId: z.string().optional(),
+    }),
+  ),
+  salon: z.object({
+    name: z.string(),
+    phone: z.string(),
+    address: z.string(),
+    tagline: z.string(),
+  }),
+});
+export interface DataRepository {
+  read(): CharmData | null;
+  write(data: CharmData): void;
+}
+// All browser persistence is behind this interface so a remote adapter can replace it later.
+export const localRepository: DataRepository = {
+  read() {
+    const raw = localStorage.getItem("charm-data-v1");
+    if (!raw) return null;
+    return schema.parse(JSON.parse(raw)) as CharmData;
+  },
+  write(data) {
+    localStorage.setItem("charm-data-v1", JSON.stringify(data));
+  },
+};

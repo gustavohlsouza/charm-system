@@ -1,0 +1,208 @@
+import { useState, type ReactNode } from "react";
+import { Link, useRouterState } from "@tanstack/react-router";
+import {
+  LayoutDashboard,
+  CalendarDays,
+  Users,
+  Scissors,
+  Wallet,
+  ChartNoAxesCombined,
+  Settings,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Menu,
+  X,
+  ChevronRight,
+  Flower2,
+  CircleHelp,
+  Sprout,
+  ArrowUpRight,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from "@/components/ui/dialog";
+import { useCharm } from "@/features/charm/store";
+import { dateLabel } from "@/features/charm/logic";
+import { EntityEditor, ConfirmationDialog } from "./editor";
+const navItems = [
+  { label: "Visão geral", to: "/", icon: LayoutDashboard },
+  { label: "Agenda", to: "/agenda", icon: CalendarDays },
+  { label: "Clientes", to: "/clientes", icon: Users },
+  { label: "Equipe", to: "/equipe", icon: Flower2 },
+  { label: "Serviços", to: "/servicos", icon: Scissors },
+  { label: "Financeiro", to: "/financeiro", icon: Wallet },
+  { label: "Relatórios", to: "/relatorios", icon: ChartNoAxesCombined },
+  { label: "Configurações", to: "/configuracoes", icon: Settings },
+] as const;
+export function AppShell({ children }: { children: ReactNode }) {
+  const { data, today } = useCharm();
+  const [collapsed, setCollapsed] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [help, setHelp] = useState(false);
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const active = navItems.find((item) => item.to === pathname);
+  return (
+    <div className="app-shell">
+      {mobileOpen && (
+        <div
+          className="fixed inset-0 z-20 bg-[var(--overlay)] md:hidden"
+          onClick={() => setMobileOpen(false)}
+          aria-hidden
+        />
+      )}
+      <aside
+        className={`app-sidebar ${collapsed ? "mini" : ""} ${mobileOpen ? "mobile-open" : ""}`}
+        aria-label="Navegação principal"
+      >
+        <Link to="/" className="brand" onClick={() => setMobileOpen(false)}>
+          <Sprout className="size-7 shrink-0" />
+          {(!collapsed || mobileOpen) && (
+            <div>
+              <span className="brand-name">{data.salon.name.toLowerCase()}</span>
+              <p className="brand-tag">gestão com cuidado</p>
+            </div>
+          )}
+        </Link>
+        <div className="flex items-center justify-between pr-3">
+          {!collapsed && <p className="nav-section-label">Seu salão</p>}
+          <Button
+            variant="ghost"
+            size="icon"
+            className="ml-auto md:hidden"
+            aria-label="Fechar menu"
+            onClick={() => setMobileOpen(false)}
+          >
+            <X />
+          </Button>
+        </div>
+        <nav>
+          {navItems.map((item) => (
+            <Link
+              key={item.to}
+              to={item.to}
+              className={`nav-link ${pathname === item.to ? "active" : ""}`}
+              aria-current={pathname === item.to ? "page" : undefined}
+              title={collapsed ? item.label : undefined}
+              onClick={() => setMobileOpen(false)}
+            >
+              <item.icon />
+              {(!collapsed || mobileOpen) && <span>{item.label}</span>}
+            </Link>
+          ))}
+        </nav>
+        <div className="sidebar-footer">
+          {!collapsed && (
+            <div className="mb-7 px-1">
+              <div className="flex items-center gap-2 text-[11px] text-sage">
+                <span className="size-1.5 rounded-full bg-sage" />
+                Um bom dia começa aqui.
+              </div>
+              <p className="mt-2 text-[10px] leading-relaxed text-muted-foreground">
+                Mais tempo para o que importa:
+                <br />
+                cuidar de quem chega.
+              </p>
+            </div>
+          )}
+          <div className="salon-card">
+            <span className="salon-monogram">{data.salon.name[0]}</span>
+            {!collapsed && (
+              <div>
+                <p className="text-xs font-medium">Salão {data.salon.name}</p>
+                <p className="mt-1 text-[10px] text-muted-foreground">Ambiente de demonstração</p>
+              </div>
+            )}
+          </div>
+        </div>
+      </aside>
+      <div className={`app-main ${collapsed ? "mini" : ""}`}>
+        <header className="topbar">
+          <div className="topbar-title">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="hidden md:inline-flex"
+              title={collapsed ? "Expandir menu" : "Recolher menu"}
+              aria-label={collapsed ? "Expandir menu" : "Recolher menu"}
+              onClick={() => setCollapsed(!collapsed)}
+            >
+              {collapsed ? <PanelLeftOpen /> : <PanelLeftClose />}
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="md:hidden"
+              aria-label="Abrir menu"
+              onClick={() => setMobileOpen(true)}
+            >
+              <Menu />
+            </Button>
+            <span className="hidden lg:inline">Meu salão</span>
+            <ChevronRight className="hidden size-3 lg:block" />
+            <span className="text-foreground">{active?.label ?? "Charm"}</span>
+          </div>
+          <div className="topbar-right">
+            <span className="hidden items-center gap-2 text-[11px] text-muted-foreground sm:flex">
+              <CalendarDays className="size-3.5" />
+              {dateLabel(today, { day: "2-digit", month: "long", year: "numeric" })}
+            </span>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Sobre esta versão"
+              title="Sobre esta versão"
+              onClick={() => setHelp(true)}
+            >
+              <CircleHelp className="size-4 text-muted-foreground" />
+            </Button>
+            <div className="h-7 border-l border-border" />
+            <Link
+              to="/configuracoes"
+              className="avatar color-terracotta"
+              title="Configurações do salão"
+              aria-label="Configurações do salão"
+            >
+              {data.salon.name.slice(0, 1)}
+            </Link>
+          </div>
+        </header>
+        <main className="page-content">
+          {children}
+          <footer className="bottom-note">
+            <span>Feito para cuidar de cada detalhe.</span>
+            <span>
+              Charm <span className="mx-1">·</span> Dados de demonstração
+            </span>
+          </footer>
+        </main>
+      </div>
+      <EntityEditor />
+      <ConfirmationDialog />
+      <Dialog open={help} onOpenChange={setHelp}>
+        <DialogContent className="dialog-scroll">
+          <DialogHeader>
+            <DialogTitle className="font-display text-3xl">
+              Seu salão, com mais cuidado.
+            </DialogTitle>
+            <DialogDescription className="pt-3 leading-relaxed">
+              Esta é uma versão de demonstração do Charm. Os dados fictícios e suas alterações ficam
+              salvos somente neste navegador. Não há pagamentos ou envio de mensagens. Limpar os
+              dados do navegador remove as informações salvas.
+            </DialogDescription>
+          </DialogHeader>
+          <Button asChild variant="outline" onClick={() => setHelp(false)}>
+            <Link to="/configuracoes">
+              Configurações do salão
+              <ArrowUpRight />
+            </Link>
+          </Button>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

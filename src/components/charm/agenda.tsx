@@ -1,0 +1,372 @@
+import { useState, useEffect } from "react";
+import { Plus, ChevronLeft, ChevronRight, CalendarDays } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { useCharm } from "@/features/charm/store";
+import { parseDay, localDay, dateLabel, minutes, statusLabels } from "@/features/charm/logic";
+import { PageHeading, Panel, AppointmentTable, Avatar } from "./shared";
+import type { Appointment } from "@/features/charm/types";
+type View = "day" | "week" | "month";
+export function AgendaPage({ initialDate }: { initialDate?: string }) {
+  const { data, today, openEditor } = useCharm();
+  const [selected, setSelected] = useState<string | null>(null);
+  const [view, setView] = useState<View>("day");
+  const [professionalId, setProfessionalId] = useState("all");
+  const [status, setStatus] = useState("all");
+  useEffect(() => {
+    if (initialDate) setSelected(initialDate);
+  }, [initialDate]);
+  const day = selected ?? initialDate ?? today;
+  const current = parseDay(day);
+  const professionals = data.professionals.filter(
+    (p) =>
+      (p.active || data.appointments.some((a) => a.professionalId === p.id && a.date === day)) &&
+      (professionalId === "all" || p.id === professionalId),
+  );
+  const filtered = data.appointments.filter(
+    (a) =>
+      (professionalId === "all" || a.professionalId === professionalId) &&
+      (status === "all" ? a.status !== "cancelado" : a.status === status),
+  );
+  const dayAppointments = filtered
+    .filter((a) => a.date === day)
+    .sort((a, b) => a.time.localeCompare(b.time));
+  const move = (n: number) => {
+    const date = parseDay(day);
+    if (view === "month") {
+      date.setDate(1);
+      date.setMonth(date.getMonth() + n);
+    } else date.setDate(date.getDate() + n * (view === "week" ? 7 : 1));
+    setSelected(localDay(date));
+  };
+  const weekStart = parseDay(day);
+  weekStart.setDate(weekStart.getDate() - ((weekStart.getDay() + 6) % 7));
+  const weekDays = Array.from({ length: 7 }, (_, i) => {
+    const date = new Date(weekStart);
+    date.setDate(date.getDate() + i);
+    return localDay(date);
+  });
+  const visibleAppointments = filtered.filter((a) =>
+    view === "week" ? weekDays.includes(a.date) : a.date === day,
+  );
+  const startHour = Math.min(
+    8,
+    ...visibleAppointments.map((a) => Math.floor(minutes(a.time) / 60)),
+  );
+  const endHour = Math.max(
+    19,
+    ...visibleAppointments.map((a) => Math.ceil((minutes(a.time) + a.duration) / 60)),
+  );
+  const first = new Date(current.getFullYear(), current.getMonth(), 1);
+  const monthStart = new Date(first);
+  monthStart.setDate(1 - ((first.getDay() + 6) % 7));
+  const monthDays = Array.from(
+    {
+      length:
+        35 +
+        (new Date(current.getFullYear(), current.getMonth() + 1, 0).getDate() +
+          ((first.getDay() + 6) % 7) >
+        35
+          ? 7
+          : 0),
+    },
+    (_, i) => {
+      const date = new Date(monthStart);
+      date.setDate(date.getDate() + i);
+      return localDay(date);
+    },
+  );
+  return (
+    <>
+      <PageHeading
+        title="Agenda"
+        subtitle="Um tempo para cada cliente. Um cuidado em cada encontro."
+        action={
+          <Button onClick={() => openEditor({ kind: "appointment", date: day })}>
+            <Plus />
+            Novo agendamento
+          </Button>
+        }
+      />
+      <div className="agenda-toolbar">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline" size="sm" onClick={() => setSelected(today)}>
+            Hoje
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="Período anterior"
+            onClick={() => move(-1)}
+          >
+            <ChevronLeft />
+          </Button>
+          <Button variant="ghost" size="icon" aria-label="Próximo período" onClick={() => move(1)}>
+            <ChevronRight />
+          </Button>
+          <h2 className="ml-1 text-sm font-medium">
+            {view === "month"
+              ? dateLabel(day, { month: "long", year: "numeric" })
+              : view === "week"
+                ? `${dateLabel(weekDays[0] ?? day, { day: "2-digit", month: "short" })} — ${dateLabel(weekDays[6] ?? day, { day: "2-digit", month: "short" })}`
+                : dateLabel(day, { weekday: "long", day: "numeric", month: "long" })}
+          </h2>
+        </div>
+        <div className="segmented">
+          {(["day", "week", "month"] as View[]).map((v) => (
+            <Button
+              key={v}
+              variant="ghost"
+              size="sm"
+              className={v === view ? "selected" : ""}
+              aria-pressed={v === view}
+              onClick={() => setView(v)}
+            >
+              {v === "day" ? "Dia" : v === "week" ? "Semana" : "Mês"}
+            </Button>
+          ))}
+        </div>
+      </div>
+      <div className="filter-bar">
+        <select
+          className="form-select"
+          aria-label="Filtrar por profissional"
+          value={professionalId}
+          onChange={(e) => setProfessionalId(e.target.value)}
+        >
+          <option value="all">Todas as profissionais</option>
+          {data.professionals.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name}
+            </option>
+          ))}
+        </select>
+        <select
+          className="form-select"
+          aria-label="Filtrar por situação"
+          value={status}
+          onChange={(e) => setStatus(e.target.value)}
+        >
+          <option value="all">Todas as situações (exceto cancelados)</option>
+          {Object.entries(statusLabels).map(([key, label]) => (
+            <option key={key} value={key}>
+              {label}
+            </option>
+          ))}
+        </select>
+        <span className="ml-auto text-[11px] text-muted-foreground">
+          {dayAppointments.length} atendimentos no dia
+        </span>
+      </div>
+      {view === "month" ? (
+        <Panel className="agenda-month">
+          <div className="month-grid">
+            {["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"].map((d) => (
+              <div className="p-3 text-center text-xs text-muted-foreground" key={d}>
+                {d}
+              </div>
+            ))}
+            {monthDays.map((d) => {
+              const appointments = filtered
+                .filter((a) => a.date === d)
+                .sort((a, b) => a.time.localeCompare(b.time));
+              return (
+                <div
+                  className={`month-cell ${d.slice(0, 7) !== day.slice(0, 7) ? "other" : ""}`}
+                  key={d}
+                >
+                  <Button
+                    variant={d === today ? "default" : "ghost"}
+                    size="sm"
+                    className="size-7 p-0 text-xs"
+                    aria-label={`Ver ${dateLabel(d)}`}
+                    onClick={() => {
+                      setSelected(d);
+                      setView("day");
+                    }}
+                  >
+                    {parseDay(d).getDate()}
+                  </Button>
+                  {appointments.slice(0, 3).map((a) => (
+                    <Button
+                      key={a.id}
+                      variant="ghost"
+                      className={`month-appointment color-${data.professionals.find((p) => p.id === a.professionalId)?.color ?? "sage"}`}
+                      onClick={() => openEditor({ kind: "appointment", id: a.id })}
+                    >
+                      {a.time} {data.clients.find((c) => c.id === a.clientId)?.name.split(" ")[0]}
+                    </Button>
+                  ))}
+                  {appointments.length > 3 && (
+                    <Button
+                      variant="link"
+                      className="h-6 p-0 text-[10px]"
+                      onClick={() => {
+                        setSelected(d);
+                        setView("day");
+                      }}
+                    >
+                      +{appointments.length - 3} atendimentos
+                    </Button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </Panel>
+      ) : (
+        <Panel className="agenda-timeline">
+          <div
+            className={`timeline-header ${view === "week" ? "week-timeline" : ""}`}
+            style={{
+              gridTemplateColumns: `65px repeat(${view === "day" ? Math.max(1, professionals.length) : 7}, minmax(135px, 1fr))`,
+            }}
+          >
+            <div className="timeline-head text-muted-foreground">
+              <CalendarDays className="mx-auto size-4" />
+            </div>
+            {view === "day" ? (
+              professionals.length ? (
+                professionals.map((p) => (
+                  <div key={p.id} className="timeline-head">
+                    <div className="flex items-center justify-center gap-2">
+                      <Avatar name={p.name} color={p.color} />
+                      <span className="text-xs">{p.name.split(" ")[0]}</span>
+                    </div>
+                    <p className="mt-2 text-[10px] text-muted-foreground">{p.specialty}</p>
+                  </div>
+                ))
+              ) : (
+                <div className="timeline-head text-xs text-muted-foreground">
+                  Nenhuma profissional
+                </div>
+              )
+            ) : (
+              weekDays.map((d) => (
+                <div key={d} className="timeline-head">
+                  <Button
+                    variant={d === today ? "secondary" : "ghost"}
+                    className="h-auto flex-col gap-1 px-2 py-1"
+                    onClick={() => {
+                      setSelected(d);
+                      setView("day");
+                    }}
+                  >
+                    <span className="text-[10px] capitalize text-muted-foreground">
+                      {dateLabel(d, { weekday: "short" })}
+                    </span>
+                    <span className="text-xl">{parseDay(d).getDate()}</span>
+                  </Button>
+                </div>
+              ))
+            )}
+          </div>
+          <div
+            className={`timeline-body ${view === "week" ? "week-timeline" : ""}`}
+            style={{
+              gridTemplateColumns: `65px repeat(${view === "day" ? Math.max(1, professionals.length) : 7}, minmax(135px, 1fr))`,
+            }}
+          >
+            <div className="time-axis">
+              {Array.from({ length: endHour - startHour }, (_, i) => (
+                <div key={i} className="time-label">
+                  {String(i + startHour).padStart(2, "0")}:00
+                </div>
+              ))}
+            </div>
+            {view === "day" ? (
+              professionals.length ? (
+                professionals.map((p) => (
+                  <div
+                    key={p.id}
+                    className="timeline-column"
+                    style={{ height: (endHour - startHour) * 80 }}
+                  >
+                    {dayAppointments
+                      .filter((a) => a.professionalId === p.id)
+                      .map((a) => (
+                        <AppointmentBlock key={a.id} appointment={a} startHour={startHour} />
+                      ))}
+                  </div>
+                ))
+              ) : (
+                <div className="timeline-column" style={{ height: (endHour - startHour) * 80 }} />
+              )
+            ) : (
+              weekDays.map((d) => (
+                <div
+                  key={d}
+                  className="timeline-column"
+                  style={{ height: (endHour - startHour) * 80 }}
+                >
+                  {filtered
+                    .filter((a) => a.date === d)
+                    .map((a) => {
+                      // Stable lanes for the entire day prevent partially overlapping groups
+                      // from assigning two professionals to the same visual space.
+                      const lanes = [
+                        ...new Set(
+                          filtered.filter((b) => b.date === d).map((b) => b.professionalId),
+                        ),
+                      ].sort();
+                      return (
+                        <AppointmentBlock
+                          key={a.id}
+                          appointment={a}
+                          startHour={startHour}
+                          lane={Math.max(0, lanes.indexOf(a.professionalId))}
+                          lanes={Math.max(1, lanes.length)}
+                        />
+                      );
+                    })}
+                </div>
+              ))
+            )}
+          </div>
+        </Panel>
+      )}
+      <div className="mt-6">
+        <Panel title="Atendimentos do dia" subtitle={dateLabel(day)}>
+          <AppointmentTable appointments={dayAppointments} />
+        </Panel>
+      </div>
+    </>
+  );
+}
+function AppointmentBlock({
+  appointment: a,
+  lane = 0,
+  lanes = 1,
+  startHour = 8,
+}: {
+  appointment: Appointment;
+  lane?: number;
+  lanes?: number;
+  startHour?: number;
+}) {
+  const { data, openEditor } = useCharm();
+  const client = data.clients.find((c) => c.id === a.clientId);
+  const service = data.services.find((s) => s.id === a.serviceId);
+  const professional = data.professionals.find((p) => p.id === a.professionalId);
+  return (
+    <Button
+      variant="ghost"
+      className={`appointment-block color-${professional?.color ?? "sage"}`}
+      style={{
+        top: ((minutes(a.time) - startHour * 60) * 80) / 60,
+        height: Math.max(30, (a.duration * 80) / 60 - 4),
+        left: `calc(${(lane / lanes) * 100}% + 5px)`,
+        width: `calc(${100 / lanes}% - 10px)`,
+      }}
+      title={`${a.time} · ${client?.name} · ${service?.name} · ${statusLabels[a.status]}`}
+      aria-label={`Editar atendimento de ${client?.name} às ${a.time}`}
+      onClick={() => openEditor({ kind: "appointment", id: a.id })}
+    >
+      <span className="block text-[9px]">
+        {a.time} · {a.duration} min
+      </span>
+      <span className="appt-name mt-1">{client?.name}</span>
+      {a.duration >= 45 && <span className="mt-1 block truncate text-[10px]">{service?.name}</span>}
+      {a.duration >= 60 && <span className="mt-2 block text-[9px]">{statusLabels[a.status]}</span>}
+    </Button>
+  );
+}

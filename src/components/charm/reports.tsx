@@ -1,0 +1,186 @@
+import { useState } from "react";
+import { Wallet, TrendingUp, CalendarDays, ArrowUpRight, Users } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { DateInput } from "./date-input";
+import { useCharm } from "@/features/charm/store";
+import {
+  money,
+  monthRange,
+  periodTotals,
+  parseDay,
+  localDay,
+  dateLabel,
+} from "@/features/charm/logic";
+import { PageHeading, Panel, StatCard, Field, EmptyState, Avatar } from "./shared";
+import { RevenueChart, RankingChart } from "./charts";
+export function ReportsPage() {
+  const { data, today } = useCharm();
+  const defaults = monthRange(today);
+  const [startValue, setStart] = useState<string | null>(null);
+  const [endValue, setEnd] = useState<string | null>(null);
+  const start = startValue ?? defaults.start;
+  const end = endValue ?? defaults.end;
+  const totals = periodTotals(data, start, end);
+  const ranking = (
+    items: { id: string; name: string }[],
+    key: "serviceId" | "professionalId" | "clientId",
+  ) =>
+    items
+      .map((item) => ({
+        ...item,
+        count: totals.completed.filter((a) => a[key] === item.id).length,
+      }))
+      .filter((item) => item.count > 0)
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 5);
+  const services = ranking(data.services, "serviceId");
+  const professionals = ranking(data.professionals, "professionalId");
+  const clients = ranking(data.clients, "clientId");
+  const days = Math.floor((parseDay(end).getTime() - parseDay(start).getTime()) / 86400000) + 1;
+  const buckets = Math.min(Math.max(days, 0), 14);
+  const step = Math.max(1, Math.ceil(days / 14));
+  const chart = Array.from({ length: Math.min(buckets, Math.ceil(days / step)) }, (_, i) => {
+    const date = parseDay(start);
+    date.setDate(date.getDate() + i * step);
+    const bucketStart = localDay(date);
+    const bucketEnd = new Date(date);
+    bucketEnd.setDate(bucketEnd.getDate() + step - 1);
+    const sum = periodTotals(
+      data,
+      bucketStart,
+      localDay(bucketEnd) < end ? localDay(bucketEnd) : end,
+    );
+    return {
+      label: dateLabel(bucketStart, { day: "2-digit", month: "2-digit" }),
+      income: sum.income,
+      expenses: sum.expenses,
+    };
+  });
+  return (
+    <>
+      <PageHeading
+        title="Relatórios"
+        subtitle="Transforme os resultados do seu salão em novos caminhos."
+      />
+      <div className="filter-bar">
+        <Field label="De">
+          <DateInput
+            aria-label="Data inicial"
+            value={start}
+            onChange={(e) => setStart(e.target.value)}
+          />
+        </Field>
+        <Field label="Até">
+          <DateInput aria-label="Data final" value={end} onChange={(e) => setEnd(e.target.value)} />
+        </Field>
+        <Button
+          variant="outline"
+          className="mt-5"
+          onClick={() => {
+            const d = parseDay(today);
+            d.setDate(d.getDate() - 29);
+            setStart(localDay(d));
+            setEnd(today);
+          }}
+        >
+          Últimos 30 dias
+        </Button>
+        <Button
+          variant="ghost"
+          className="mt-5"
+          onClick={() => {
+            setStart(null);
+            setEnd(null);
+          }}
+        >
+          Este mês
+        </Button>
+      </div>
+      {start > end && (
+        <p role="alert" className="form-error mb-5">
+          A data inicial deve ser anterior ou igual à data final.
+        </p>
+      )}
+      <div className="stat-grid">
+        <StatCard
+          label="Faturamento"
+          value={money(totals.income)}
+          icon={Wallet}
+          color="sage"
+          note="Entradas registradas no período"
+        />
+        <StatCard
+          label="Despesas"
+          value={money(totals.expenses)}
+          icon={ArrowUpRight}
+          color="terracotta"
+          note="Saídas registradas no período"
+        />
+        <StatCard
+          label="Atendimentos"
+          value={totals.completed.length}
+          icon={CalendarDays}
+          color="rose"
+          note="Cuidados concluídos no período"
+        />
+        <StatCard
+          label="Ticket médio"
+          value={money(
+            totals.completed.length
+              ? totals.completed.reduce((sum, a) => sum + a.price, 0) / totals.completed.length
+              : 0,
+          )}
+          icon={TrendingUp}
+          color="gold"
+          note="Valor médio dos atendimentos"
+        />
+      </div>
+      <div className="report-grid">
+        <Panel title="Entradas e despesas" subtitle="O ritmo dos seus resultados.">
+          {chart.length && (totals.income || totals.expenses) ? (
+            <RevenueChart data={chart} />
+          ) : (
+            <EmptyState message="Nenhum lançamento no período selecionado." />
+          )}
+        </Panel>
+        <Panel title="Serviços mais realizados" subtitle="Cuidados que conquistam suas clientes.">
+          {services.length ? (
+            <RankingChart data={services} />
+          ) : (
+            <EmptyState message="Conclua atendimentos para ver os serviços mais realizados." />
+          )}
+        </Panel>
+        <Panel
+          title="Profissionais em destaque"
+          subtitle="Atendimentos concluídos por profissional."
+        >
+          {professionals.length ? (
+            <RankingChart
+              data={professionals.map((p) => ({ ...p, name: p.name.split(" ")[0] ?? p.name }))}
+            />
+          ) : (
+            <EmptyState message="Nenhum atendimento concluído neste período." />
+          )}
+        </Panel>
+        <Panel title="Clientes frequentes" subtitle="Histórias que continuam por aqui.">
+          {clients.length ? (
+            <div className="px-6 pb-6">
+              {clients.map((c, i) => (
+                <div key={c.id} className="flex items-center gap-3 border-b py-3 last:border-0">
+                  <span className="w-3 text-[11px] text-muted-foreground">{i + 1}</span>
+                  <Avatar name={c.name} color={i % 2 ? "terracotta" : "sage"} />
+                  <span className="flex-1 text-xs">{c.name}</span>
+                  <span className="text-[11px] text-muted-foreground">
+                    {c.count} {c.count === 1 ? "visita" : "visitas"}
+                  </span>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <EmptyState message="As clientes com atendimentos concluídos aparecerão aqui." />
+          )}
+        </Panel>
+      </div>
+    </>
+  );
+}
