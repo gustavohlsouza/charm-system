@@ -63,6 +63,25 @@ export function completeAppointment(data: CharmData, id: string, createIncome: b
   const client = data.clients.find((item) => item.id === appointment.clientId);
   const description = `${appointmentServiceNames(appointment, data.services) || "Atendimento"} · ${client?.name ?? "Cliente"}`;
   const payments = appointment.payments?.filter((payment) => payment.amount > 0) ?? [];
+  const products = appointment.products ?? [];
+  const stockMovements = [...(data.stockMovements ?? [])];
+  const updatedProducts = appointment.stockProcessed
+    ? data.products
+    : data.products.map((product) => {
+        const quantitySold = products
+          .filter((item) => item.productId === product.id)
+          .reduce((sum, item) => sum + item.quantity, 0);
+        if (!quantitySold) return product;
+        stockMovements.unshift({
+          id: `sale-${id}-${product.id}`,
+          productId: product.id,
+          type: "saida",
+          quantity: quantitySold,
+          date: appointment.date,
+          reason: `Venda na comanda ${id}`,
+        });
+        return { ...product, quantity: Math.max(0, product.quantity - quantitySold) };
+      });
   let remaining = appointment.price;
   const incomeRows: Transaction[] = payments.length
     ? payments.flatMap((payment, index) => {
@@ -98,8 +117,29 @@ export function completeAppointment(data: CharmData, id: string, createIncome: b
   return {
     ...data,
     appointments: data.appointments.map((item) =>
-      item.id === id ? { ...item, status: "concluido" } : item,
+      item.id === id
+        ? {
+            ...item,
+            status: "concluido",
+            stockProcessed: true,
+            history:
+              item.status === "concluido"
+                ? item.history
+                : [
+                    ...(item.history ?? []),
+                    {
+                      id: `finalized-${id}`,
+                      date: `${appointment.date} ${new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`,
+                      description: createIncome
+                        ? "Comanda finalizada e pagamento registrado"
+                        : "Comanda finalizada sem lançamento financeiro",
+                    },
+                  ],
+          }
+        : item,
     ),
+    products: updatedProducts,
+    stockMovements,
     transactions:
       createIncome && !alreadyExists ? [...data.transactions, ...incomeRows] : data.transactions,
   };
