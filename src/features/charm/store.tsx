@@ -1,7 +1,13 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { createDemo } from "./demo";
-import { completeAppointment, conflictingAppointment, localDay } from "./logic";
+import {
+  completeAppointment,
+  conflictingAppointment,
+  localDay,
+  money,
+  reconcileAppointmentEdit,
+} from "./logic";
 import { localRepository } from "./storage";
 import type { Appointment, AppointmentSaveResult, CharmData, EditorState, Status } from "./types";
 interface Confirmation {
@@ -71,6 +77,27 @@ export function CharmProvider({ children }: { children: ReactNode }) {
     appointment: Appointment,
     allowConflict = false,
   ): AppointmentSaveResult => {
+    const previous = dataRef.current.appointments.find((item) => item.id === appointment.id);
+    if (appointment.status === "concluido") {
+      const oldUnits = new Map<string, number>();
+      if (previous?.stockProcessed)
+        for (const line of previous.products ?? [])
+          oldUnits.set(line.productId, (oldUnits.get(line.productId) ?? 0) + line.quantity);
+      const needed = new Map<string, number>();
+      for (const line of appointment.products ?? [])
+        needed.set(line.productId, (needed.get(line.productId) ?? 0) + line.quantity);
+      const insufficient = [...needed].find(
+        ([productId, amount]) =>
+          amount >
+          (dataRef.current.products.find((item) => item.id === productId)?.quantity ?? 0) +
+            (oldUnits.get(productId) ?? 0),
+      );
+      if (insufficient)
+        return {
+          kind: "error",
+          message: `Estoque insuficiente para ${dataRef.current.products.find((item) => item.id === insufficient[0])?.name ?? "um produto"}.`,
+        };
+    }
     const conflict = conflictingAppointment(appointment, dataRef.current.appointments);
     if (conflict && !allowConflict) {
       return {
@@ -83,31 +110,55 @@ export function CharmProvider({ children }: { children: ReactNode }) {
     }
     const success = update(
       (current) => {
-        const previous = current.appointments.find((item) => item.id === appointment.id);
         const changes: string[] = [];
         if (!previous) changes.push("Comanda criada");
         else {
           if (previous.price !== appointment.price)
-            changes.push(`Total alterado para R$ ${appointment.price.toFixed(2)}`);
+            changes.push(`Total: ${money(previous.price)} → ${money(appointment.price)}`);
           if ((previous.discount ?? 0) !== (appointment.discount ?? 0))
-            changes.push(`Desconto alterado para R$ ${(appointment.discount ?? 0).toFixed(2)}`);
+            changes.push(
+              `Desconto: ${money(previous.discount ?? 0)} → ${money(appointment.discount ?? 0)}`,
+            );
           if ((previous.surcharge ?? 0) !== (appointment.surcharge ?? 0))
-            changes.push(`Acréscimo alterado para R$ ${(appointment.surcharge ?? 0).toFixed(2)}`);
+            changes.push(
+              `Acréscimo: ${money(previous.surcharge ?? 0)} → ${money(appointment.surcharge ?? 0)}`,
+            );
           if (
             JSON.stringify(previous.payments ?? []) !== JSON.stringify(appointment.payments ?? [])
           )
-            changes.push("Formas de pagamento atualizadas");
+            changes.push(
+              `Pagamentos: ${(previous.payments ?? []).map((p) => `${p.method} ${money(p.amount)}`).join(" + ") || "sem pagamento"} → ${(appointment.payments ?? []).map((p) => `${p.method} ${money(p.amount)}`).join(" + ") || "sem pagamento"}`,
+            );
           if (
             JSON.stringify(previous.products ?? []) !== JSON.stringify(appointment.products ?? [])
           )
-            changes.push("Produtos da comanda atualizados");
+            changes.push(
+              `Produtos: ${(previous.products ?? []).map((p) => `${current.products.find((item) => item.id === p.productId)?.name ?? "Produto"} ×${p.quantity} ${money(p.unitPrice * p.quantity)}`).join(", ") || "nenhum"} → ${(appointment.products ?? []).map((p) => `${current.products.find((item) => item.id === p.productId)?.name ?? "Produto"} ×${p.quantity} ${money(p.unitPrice * p.quantity)}`).join(", ") || "nenhum"}`,
+            );
           if (
             JSON.stringify(previous.servicePrices ?? []) !==
             JSON.stringify(appointment.servicePrices ?? [])
           )
-            changes.push("Preços dos serviços atualizados");
+            changes.push(
+              `Preços dos serviços: ${(previous.servicePrices ?? []).map(money).join(" + ") || "padrão"} → ${(appointment.servicePrices ?? []).map(money).join(" + ") || "padrão"}`,
+            );
           if (previous.status !== appointment.status)
             changes.push(`Situação alterada para ${appointment.status}`);
+          if (previous.date !== appointment.date || previous.time !== appointment.time)
+            changes.push(
+              `Horário: ${previous.date} ${previous.time} → ${appointment.date} ${appointment.time}`,
+            );
+          if (previous.professionalId !== appointment.professionalId)
+            changes.push(
+              `Profissional: ${current.professionals.find((item) => item.id === previous.professionalId)?.name ?? "—"} → ${current.professionals.find((item) => item.id === appointment.professionalId)?.name ?? "—"}`,
+            );
+          if (
+            JSON.stringify(previous.serviceIds ?? [previous.serviceId]) !==
+            JSON.stringify(appointment.serviceIds ?? [appointment.serviceId])
+          )
+            changes.push(
+              `Serviços: ${(previous.serviceIds ?? [previous.serviceId]).map((serviceId) => current.services.find((item) => item.id === serviceId)?.name ?? "Serviço").join(" + ")} → ${(appointment.serviceIds ?? [appointment.serviceId]).map((serviceId) => current.services.find((item) => item.id === serviceId)?.name ?? "Serviço").join(" + ")}`,
+            );
         }
         const loggedAppointment = changes.length
           ? {
@@ -122,12 +173,13 @@ export function CharmProvider({ children }: { children: ReactNode }) {
               ],
             }
           : appointment;
-        return {
+        const saved = {
           ...current,
           appointments: current.appointments.some((a) => a.id === appointment.id)
             ? current.appointments.map((a) => (a.id === appointment.id ? loggedAppointment : a))
             : [...current.appointments, loggedAppointment],
         };
+        return reconcileAppointmentEdit(saved, previous, loggedAppointment);
       },
       allowConflict ? "Encaixe salvo no mesmo horário." : "Agendamento salvo com sucesso.",
     );
@@ -136,28 +188,76 @@ export function CharmProvider({ children }: { children: ReactNode }) {
   const changeStatus = (id: string, status: Status) => {
     const apply = () =>
       update(
-        (current) => ({
-          ...current,
-          appointments: current.appointments.map((a) => (a.id === id ? { ...a, status } : a)),
-        }),
+        (current) => {
+          const previous = current.appointments.find((item) => item.id === id);
+          if (!previous) return current;
+          const next = {
+            ...previous,
+            status,
+            history: [
+              ...(previous.history ?? []),
+              {
+                id: crypto.randomUUID(),
+                date: `${localDay()} ${new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`,
+                description: `Situação: ${previous.status} → ${status}`,
+              },
+            ],
+          };
+          return reconcileAppointmentEdit(
+            {
+              ...current,
+              appointments: current.appointments.map((item) => (item.id === id ? next : item)),
+            },
+            previous,
+            next,
+          );
+        },
         status === "cancelado" ? "Agendamento cancelado." : "Agendamento confirmado.",
       );
-    if (status === "cancelado")
+    if (status === "cancelado") {
+      const completed =
+        dataRef.current.appointments.find((item) => item.id === id)?.status === "concluido";
       setConfirmation({
         title: "Cancelar agendamento?",
-        description: "O atendimento será cancelado, mas continuará no histórico da cliente.",
+        description: completed
+          ? "A comanda será cancelada. Os produtos voltarão ao estoque e o financeiro registrará o estorno. O histórico será preservado."
+          : "O atendimento será cancelado, mas continuará no histórico da cliente.",
         action: "Cancelar agendamento",
         destructive: true,
         onConfirm: apply,
       });
-    else if (status === "concluido") {
-      const hasIncome = dataRef.current.transactions.some((t) => t.appointmentId === id);
+    } else if (status === "concluido") {
+      const target = dataRef.current.appointments.find((item) => item.id === id);
+      if (target && !target.stockProcessed) {
+        const unavailable = (target.products ?? []).find(
+          (line) =>
+            (dataRef.current.products.find((product) => product.id === line.productId)?.quantity ??
+              0) < line.quantity,
+        );
+        if (unavailable) {
+          toast.error(
+            `Estoque insuficiente para ${dataRef.current.products.find((item) => item.id === unavailable.productId)?.name ?? "um produto"}.`,
+          );
+          return;
+        }
+      }
+      const netIncome = dataRef.current.transactions
+        .filter((t) => t.appointmentId === id)
+        .reduce((sum, t) => sum + (t.type === "entrada" ? t.amount : -t.amount), 0);
+      const hasIncome = netIncome > 0;
+      const paidNow = Math.min(
+        target?.price ?? 0,
+        (target?.payments ?? []).reduce((sum, payment) => sum + payment.amount, 0),
+      );
+      const dueNow = Math.max(0, (target?.price ?? 0) - paidNow);
       setConfirmation({
         title: "Concluir atendimento",
         description: hasIncome
-          ? "A entrada deste atendimento já está registrada. Nenhum lançamento será duplicado."
-          : "Deseja registrar também a entrada deste atendimento no financeiro?",
-        action: hasIncome ? "Concluir atendimento" : "Concluir e registrar entrada",
+          ? "A entrada deste atendimento já está registrada. Se os itens ou valores mudaram, o sistema registrará os ajustes necessários."
+          : dueNow > 0
+            ? `O pagamento recebido será lançado no financeiro. A cliente ficará com saldo pendente de ${money(dueNow)}.`
+            : "O pagamento recebido será lançado no financeiro.",
+        action: hasIncome ? "Concluir atendimento" : "Concluir e registrar pagamento",
         onConfirm: () => {
           update((current) => completeAppointment(current, id, true), "Atendimento concluído.");
         },
