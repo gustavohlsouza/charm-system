@@ -43,6 +43,19 @@ const schema = z.object({
       serviceId: id,
       serviceIds: z.array(id).optional(),
       servicePrices: z.array(z.number().nonnegative()).optional(),
+      products: z
+        .array(
+          z.object({
+            productId: id,
+            quantity: z.number().positive(),
+            unitPrice: z.number().nonnegative(),
+          }),
+        )
+        .optional(),
+      discount: z.number().nonnegative().optional(),
+      surcharge: z.number().nonnegative().optional(),
+      history: z.array(z.object({ id, date: z.string(), description: z.string() })).optional(),
+      stockProcessed: z.boolean().optional(),
       payments: z
         .array(z.object({ method: z.string(), amount: z.number().nonnegative() }))
         .optional(),
@@ -66,8 +79,31 @@ const schema = z.object({
       appointmentId: z.string().optional(),
     }),
   ),
-  products: z.array(z.object({ id, name: z.string(), category: z.string(), quantity: z.number().nonnegative(), minimum: z.number().nonnegative(), cost: z.number().nonnegative(), price: z.number().nonnegative() })).default([]),
-  stockMovements: z.array(z.object({ id, productId: id, type: z.enum(["entrada", "saida"]), quantity: z.number().positive(), date: z.string(), reason: z.string() })).default([]),
+  products: z
+    .array(
+      z.object({
+        id,
+        name: z.string(),
+        category: z.string(),
+        quantity: z.number().nonnegative(),
+        minimum: z.number().nonnegative(),
+        cost: z.number().nonnegative(),
+        price: z.number().nonnegative(),
+      }),
+    )
+    .default([]),
+  stockMovements: z
+    .array(
+      z.object({
+        id,
+        productId: id,
+        type: z.enum(["entrada", "saida"]),
+        quantity: z.number().positive(),
+        date: z.string(),
+        reason: z.string(),
+      }),
+    )
+    .default([]),
   salon: z.object({
     name: z.string(),
     phone: z.string(),
