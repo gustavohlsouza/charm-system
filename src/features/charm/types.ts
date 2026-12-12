@@ -31,12 +31,27 @@ export interface AppointmentPayment {
   method: string;
   amount: number;
 }
+export interface CommandProductItem {
+  productId: string;
+  quantity: number;
+  unitPrice: number;
+}
+export interface CommandHistoryEntry {
+  id: string;
+  date: string;
+  description: string;
+}
 export interface Appointment {
   id: string;
   clientId: string;
   serviceId: string;
   serviceIds?: string[];
   servicePrices?: number[];
+  products?: CommandProductItem[];
+  discount?: number;
+  surcharge?: number;
+  history?: CommandHistoryEntry[];
+  stockProcessed?: boolean;
   payments?: AppointmentPayment[];
   professionalId: string;
   date: string;
