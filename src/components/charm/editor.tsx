@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { Save, Check } from "lucide-react";
+import { Save, Check, Plus, X, Scissors, CreditCard, NotebookText, Info } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DateInput } from "./date-input";
@@ -11,10 +11,12 @@ import {
   DialogHeader,
   DialogFooter,
 } from "@/components/ui/dialog";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useCharm } from "@/features/charm/store";
-import { colorLabels, statusLabels, minutes } from "@/features/charm/logic";
+import { colorLabels, statusLabels, minutes, money } from "@/features/charm/logic";
 import type {
   Appointment,
+  AppointmentPayment,
   Client,
   Professional,
   Service,
@@ -33,6 +35,13 @@ const titles = {
   transaction: "lançamento",
 };
 const categories: ServiceCategory[] = ["cabelo", "unhas", "estética", "maquiagem", "outros"];
+const paymentMethods = [
+  "Dinheiro",
+  "Pix",
+  "Cartão de crédito",
+  "Cartão de débito",
+  "Transferência",
+];
 export function EntityEditor() {
   const { editor, closeEditor } = useCharm();
   return (
@@ -42,7 +51,11 @@ export function EntityEditor() {
         if (!open) closeEditor();
       }}
     >
-      <DialogContent className="dialog-scroll max-w-[570px]">
+      <DialogContent
+        className={
+          editor?.kind === "appointment" ? "command-dialog" : "dialog-scroll max-w-[570px]"
+        }
+      >
         {editor && <EditorForm key={`${editor.kind}-${editor.id ?? "new"}`} editor={editor} />}
       </DialogContent>
     </Dialog>
@@ -56,12 +69,30 @@ function EditorForm({ editor }: { editor: EditorState }) {
   const service = data.services.find((s) => s.id === editor.id);
   const transaction = data.transactions.find((t) => t.id === editor.id);
   const [error, setError] = useState("");
-  const [selectedService, setSelectedService] = useState(
-    appointment?.serviceId ?? data.services.find((s) => s.active)?.id ?? "",
+  const [conflict, setConflict] = useState<{ appointment: Appointment; clientName: string } | null>(
+    null,
   );
-  const initialService = data.services.find((s) => s.id === selectedService);
+  const initialClientId = appointment?.clientId ?? editor.clientId ?? "";
+  const [selectedClientId, setSelectedClientId] = useState(initialClientId);
+  const [clientName, setClientName] = useState(
+    data.clients.find((item) => item.id === initialClientId)?.name ?? "",
+  );
+  const [selectedServiceIds, setSelectedServiceIds] = useState<string[]>(() =>
+    appointment?.serviceIds?.length
+      ? appointment.serviceIds
+      : [appointment?.serviceId ?? data.services.find((s) => s.active)?.id ?? ""],
+  );
+  const initialService = data.services.find((s) => s.id === selectedServiceIds[0]);
   const [duration, setDuration] = useState(appointment?.duration ?? initialService?.duration ?? 60);
   const [price, setPrice] = useState(appointment?.price ?? initialService?.price ?? 0);
+  const [payments, setPayments] = useState<AppointmentPayment[]>(
+    appointment?.payments?.length ? appointment.payments : [{ method: "Dinheiro", amount: 0 }],
+  );
+  const [commandTab, setCommandTab] = useState("items");
+  const [pendingCommandIntent, setPendingCommandIntent] = useState<string | null>(null);
+  const totalPaid = payments.reduce((total, payment) => total + payment.amount, 0);
+  const balanceDue = Math.max(0, price - totalPaid);
+  const changeDue = Math.max(0, totalPaid - price);
   const [color, setColor] = useState<Color>(professional?.color ?? service?.color ?? "terracotta");
   const [type, setType] = useState<"entrada" | "despesa">(transaction?.type ?? "entrada");
   const [category, setCategory] = useState(transaction?.category ?? "Serviços");
@@ -69,12 +100,21 @@ function EditorForm({ editor }: { editor: EditorState }) {
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setError("");
+    const submitIntent = (event.nativeEvent as SubmitEvent).submitter?.getAttribute("value");
+    const forceOverlap = submitIntent === "force-overlap";
+    const effectiveIntent = forceOverlap ? pendingCommandIntent : submitIntent;
     const form = new FormData(event.currentTarget);
     const text = (name: string) => String(form.get(name) ?? "").trim();
     const number = (name: string) => Number(text(name));
     const id = editor.id ?? crypto.randomUUID();
     if (editor.kind === "appointment") {
-      if (!text("clientId") || !text("professionalId") || !selectedService) {
+      if (
+        !text("clientId") ||
+        !text("professionalId") ||
+        !selectedServiceIds.some(Boolean) ||
+        !text("date") ||
+        !text("time")
+      ) {
         setError("Cadastre uma cliente, um serviço e uma profissional ativa antes de agendar.");
         return;
       }
@@ -86,20 +126,30 @@ function EditorForm({ editor }: { editor: EditorState }) {
         setError("O atendimento deve terminar no mesmo dia. Ajuste o horário ou a duração.");
         return;
       }
-      const status = text("status") as Status;
+      const status =
+        effectiveIntent === "finalize"
+          ? "concluido"
+          : effectiveIntent === "confirm"
+            ? "confirmado"
+            : (text("status") as Status);
+      const appointmentTotalPaid = payments.reduce((sum, payment) => sum + payment.amount, 0);
+      if (status === "concluido" && appointmentTotalPaid < price) {
+        setError("Informe o valor recebido ou atualize a situação sem finalizar a comanda.");
+        setCommandTab("payment");
+        return;
+      }
       const next: Appointment = {
         id,
         clientId: text("clientId"),
-        serviceId: selectedService,
+        serviceId: selectedServiceIds[0] ?? "",
+        serviceIds: selectedServiceIds,
+        payments: payments.filter((payment) => payment.amount > 0),
         professionalId: text("professionalId"),
         date: text("date"),
         time: text("time"),
         duration,
         price,
-        status:
-          status === "concluido" && originalStatus !== "concluido"
-            ? (originalStatus ?? "confirmado")
-            : status,
+        status,
         notes: text("notes"),
       };
       if (status === "cancelado" && originalStatus !== "cancelado") {
@@ -109,18 +159,33 @@ function EditorForm({ editor }: { editor: EditorState }) {
           action: "Salvar e cancelar agendamento",
           destructive: true,
           onConfirm: () => {
-            const result = saveAppointment(next);
-            if (result) setError(result);
+            const result = saveAppointment(next, forceOverlap);
+            if (result?.kind === "conflict") {
+              setPendingCommandIntent(forceOverlap ? (pendingCommandIntent ?? "save") : "save");
+              setConflict(result);
+            } else if (result?.kind === "error") setError(result.message);
             else closeEditor();
           },
         });
         return;
       }
-      const result = saveAppointment(next);
-      if (result) {
-        setError(result);
+      const result = saveAppointment(
+        status === "concluido" && originalStatus !== "concluido"
+          ? { ...next, status: originalStatus ?? "confirmado" }
+          : next,
+        forceOverlap,
+      );
+      if (result?.kind === "conflict") {
+        setPendingCommandIntent(submitIntent ?? "save");
+        setConflict(result);
         return;
       }
+      if (result?.kind === "error") {
+        setError(result.message);
+        return;
+      }
+      setConflict(null);
+      setPendingCommandIntent(null);
       closeEditor();
       if (status === "concluido" && originalStatus !== "concluido")
         setTimeout(() => changeStatus(id, "concluido"), 0);
@@ -223,140 +288,405 @@ function EditorForm({ editor }: { editor: EditorState }) {
   };
   return (
     <>
-      <DialogHeader>
-        <DialogTitle className="font-display text-3xl font-medium">
-          {editor.id ? "Editar" : "Novo"} {titles[editor.kind]}
-        </DialogTitle>
-        <DialogDescription>
-          {editor.kind === "appointment"
-            ? "Reserve um momento de cuidado."
-            : "Cada detalhe faz parte de um bom atendimento."}
-        </DialogDescription>
-      </DialogHeader>
-      <form onSubmit={submit} className="mt-3 space-y-5">
+      {editor.kind === "appointment" ? (
+        <DialogHeader className="command-header">
+          <div className="command-heading-row">
+            <div>
+              <span className="command-eyebrow">ATENDIMENTO</span>
+              <DialogTitle className="font-display text-3xl font-medium">
+                {appointment ? "Comanda" : "Nova comanda"}
+                {appointment && clientName ? ` · ${clientName}` : ""}
+              </DialogTitle>
+              <DialogDescription>Itens, pagamento e informações da cliente.</DialogDescription>
+            </div>
+            {appointment && (
+              <span className={`command-status status-${appointment.status}`}>
+                {statusLabels[appointment.status]}
+              </span>
+            )}
+          </div>
+        </DialogHeader>
+      ) : (
+        <DialogHeader>
+          <DialogTitle className="font-display text-3xl font-medium">
+            {editor.id ? "Editar" : "Novo"} {titles[editor.kind]}
+          </DialogTitle>
+          <DialogDescription>Cada detalhe faz parte de um bom atendimento.</DialogDescription>
+        </DialogHeader>
+      )}
+      <form
+        onSubmit={submit}
+        className={editor.kind === "appointment" ? "command-form" : "mt-3 space-y-5"}
+      >
+        {editor.kind === "appointment" && (
+          <>
+            <input type="hidden" name="clientId" value={selectedClientId} />
+            <datalist id="charm-client-options">
+              {data.clients.map((item) => (
+                <option key={item.id} value={item.name} />
+              ))}
+            </datalist>
+          </>
+        )}
+        {editor.kind === "appointment" && (
+          <Tabs value={commandTab} onValueChange={setCommandTab} className="command-tabs-root">
+            <TabsList className="command-tabs" aria-label="Seções da comanda">
+              <TabsTrigger value="items">
+                <Scissors /> Itens
+              </TabsTrigger>
+              <TabsTrigger value="payment">
+                <CreditCard /> Pagamento
+              </TabsTrigger>
+              <TabsTrigger value="record">
+                <NotebookText /> Prontuário
+              </TabsTrigger>
+              <TabsTrigger value="information">
+                <Info /> Informações
+              </TabsTrigger>
+            </TabsList>
+            <TabsContent value="items" className="command-tab-panel">
+              <div className="form-grid">
+                <Field label="Cliente *" full>
+                  <Input
+                    name="clientName"
+                    autoComplete="off"
+                    list="charm-client-options"
+                    placeholder="Digite para buscar uma cliente cadastrada"
+                    value={clientName}
+                    onChange={(event) => {
+                      const value = event.target.value;
+                      const normalized = value
+                        .trim()
+                        .normalize("NFD")
+                        .replace(/[\u0300-\u036f]/g, "")
+                        .toLocaleLowerCase("pt-BR");
+                      const match = data.clients.find(
+                        (item) =>
+                          item.name
+                            .normalize("NFD")
+                            .replace(/[\u0300-\u036f]/g, "")
+                            .toLocaleLowerCase("pt-BR") === normalized,
+                      );
+                      setClientName(value);
+                      setSelectedClientId(match?.id ?? "");
+                    }}
+                  />
+                </Field>
+                <div className="field full">
+                  <span>Serviços da comanda *</span>
+                  <div className="service-calculator">
+                    <div className="service-calculator-list">
+                      {selectedServiceIds.map((serviceId, index) => {
+                        const selected = data.services.find((item) => item.id === serviceId);
+                        return (
+                          <div className="service-calculator-row" key={`${index}-${serviceId}`}>
+                            <select
+                              name={index === 0 ? "serviceId" : undefined}
+                              className="form-select"
+                              aria-label={`Serviço ${index + 1}`}
+                              value={serviceId}
+                              onChange={(event) => {
+                                const nextId = event.target.value;
+                                const previous = data.services.find(
+                                  (item) => item.id === serviceId,
+                                );
+                                const next = data.services.find((item) => item.id === nextId);
+                                setSelectedServiceIds((current) =>
+                                  current.map((item, currentIndex) =>
+                                    currentIndex === index ? nextId : item,
+                                  ),
+                                );
+                                if (next) {
+                                  setPrice((current) =>
+                                    Number(
+                                      (current - (previous?.price ?? 0) + next.price).toFixed(2),
+                                    ),
+                                  );
+                                  setDuration((current) =>
+                                    Math.max(
+                                      1,
+                                      current - (previous?.duration ?? 0) + next.duration,
+                                    ),
+                                  );
+                                }
+                              }}
+                            >
+                              {data.services
+                                .filter(
+                                  (item) => item.active || selectedServiceIds.includes(item.id),
+                                )
+                                .map((item) => (
+                                  <option key={item.id} value={item.id}>
+                                    {item.name}
+                                    {!item.active ? " (inativo)" : ""}
+                                  </option>
+                                ))}
+                            </select>
+                            <span className="service-calculator-price">
+                              {selected ? money(selected.price) : "—"}
+                            </span>
+                            {selectedServiceIds.length > 1 && (
+                              <Button
+                                type="button"
+                                size="icon"
+                                variant="ghost"
+                                aria-label={`Remover ${selected?.name ?? "serviço"}`}
+                                onClick={() => {
+                                  setSelectedServiceIds((current) =>
+                                    current.filter((_, currentIndex) => currentIndex !== index),
+                                  );
+                                  setPrice((current) =>
+                                    Math.max(
+                                      0,
+                                      Number((current - (selected?.price ?? 0)).toFixed(2)),
+                                    ),
+                                  );
+                                  setDuration((current) =>
+                                    Math.max(1, current - (selected?.duration ?? 0)),
+                                  );
+                                }}
+                              >
+                                <X />
+                              </Button>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="service-calculator-add"
+                      onClick={() => {
+                        const next = data.services.find((item) => item.active);
+                        if (!next) return;
+                        setSelectedServiceIds((current) => [...current, next.id]);
+                        setPrice((current) => Number((current + next.price).toFixed(2)));
+                        setDuration((current) => current + next.duration);
+                      }}
+                    >
+                      <Plus /> Adicionar serviço
+                    </Button>
+                    <div className="service-calculator-summary">
+                      <span>Duração total</span>
+                      <strong>{duration} min</strong>
+                      <span>Soma dos serviços</span>
+                      <strong>
+                        {money(
+                          selectedServiceIds.reduce(
+                            (total, id) =>
+                              total + (data.services.find((item) => item.id === id)?.price ?? 0),
+                            0,
+                          ),
+                        )}
+                      </strong>
+                    </div>
+                  </div>
+                </div>
+                <Field label="Profissional *">
+                  <select
+                    name="professionalId"
+                    defaultValue={appointment?.professionalId ?? editor.professionalId ?? ""}
+                    className="form-select"
+                  >
+                    <option value="">Selecione</option>
+                    {data.professionals
+                      .filter((p) => p.active || p.id === appointment?.professionalId)
+                      .map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name}
+                          {!p.active ? " (inativa)" : ""}
+                        </option>
+                      ))}
+                  </select>
+                </Field>
+                <Field label="Data *">
+                  <DateInput name="date" defaultValue={appointment?.date ?? editor.date ?? today} />
+                </Field>
+                <Field label="Horário *">
+                  <Input
+                    name="time"
+                    type="time"
+                    defaultValue={appointment?.time ?? editor.time ?? "09:00"}
+                  />
+                </Field>
+                <Field label="Duração total (min) *">
+                  <Input
+                    name="duration"
+                    type="number"
+                    min="1"
+                    max="1440"
+                    value={duration}
+                    onChange={(event) => setDuration(Number(event.target.value))}
+                  />
+                </Field>
+              </div>
+            </TabsContent>
+            <TabsContent value="payment" className="command-tab-panel">
+              <div className="command-payment-summary">
+                <div className="command-total-card total">
+                  <span>Total da comanda</span>
+                  <strong>{money(price)}</strong>
+                </div>
+                <div className="command-total-card paid">
+                  <span>Total recebido</span>
+                  <strong>{money(totalPaid)}</strong>
+                </div>
+                <div className="command-total-card due">
+                  <span>Total a cobrar</span>
+                  <strong>{money(balanceDue)}</strong>
+                </div>
+                <div className="command-total-card change">
+                  <span>Troco</span>
+                  <strong>{money(changeDue)}</strong>
+                </div>
+              </div>
+              <div className="command-payment-fields">
+                <Field label="Total da comanda (R$) *">
+                  <Input
+                    name="price"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={price}
+                    onChange={(event) => setPrice(Number(event.target.value))}
+                  />
+                </Field>
+                <p className="field-help">
+                  Ajuste o total se o valor cobrado for diferente da tabela.
+                </p>
+              </div>
+              <div className="command-payment-list">
+                <div className="command-payment-columns">
+                  <span>Forma de pagamento</span>
+                  <span>Valor (R$)</span>
+                  <span />
+                </div>
+                {payments.map((payment, index) => (
+                  <div className="command-payment-row" key={index}>
+                    <select
+                      className="form-select"
+                      aria-label={`Forma de pagamento ${index + 1}`}
+                      value={payment.method}
+                      onChange={(event) =>
+                        setPayments((current) =>
+                          current.map((item, itemIndex) =>
+                            itemIndex === index ? { ...item, method: event.target.value } : item,
+                          ),
+                        )
+                      }
+                    >
+                      {paymentMethods.map((method) => (
+                        <option key={method}>{method}</option>
+                      ))}
+                    </select>
+                    <Input
+                      aria-label={`Valor recebido ${index + 1}`}
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={payment.amount}
+                      onChange={(event) =>
+                        setPayments((current) =>
+                          current.map((item, itemIndex) =>
+                            itemIndex === index
+                              ? { ...item, amount: Math.max(0, Number(event.target.value)) }
+                              : item,
+                          ),
+                        )
+                      }
+                    />
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      aria-label={`Remover pagamento ${index + 1}`}
+                      onClick={() =>
+                        setPayments((current) =>
+                          current.filter((_, itemIndex) => itemIndex !== index),
+                        )
+                      }
+                    >
+                      <X />
+                    </Button>
+                  </div>
+                ))}
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="command-add-payment"
+                  onClick={() =>
+                    setPayments((current) => [...current, { method: "Pix", amount: 0 }])
+                  }
+                >
+                  <Plus /> Adicionar forma de pagamento
+                </Button>
+              </div>
+            </TabsContent>
+            <TabsContent value="record" className="command-tab-panel">
+              <div className="command-record-layout">
+                <div className="command-client-note">
+                  <span className="command-eyebrow">PREFERÊNCIAS DA CLIENTE</span>
+                  <strong>
+                    {data.clients.find((item) => item.id === selectedClientId)?.name ||
+                      clientName ||
+                      "Cliente"}
+                  </strong>
+                  <p>
+                    {data.clients.find((item) => item.id === selectedClientId)?.notes ||
+                      "Nenhuma observação cadastrada para esta cliente."}
+                  </p>
+                </div>
+                <Field label="Anotações deste atendimento" full>
+                  <textarea
+                    className="rounded-md border p-3"
+                    name="notes"
+                    rows={5}
+                    defaultValue={appointment?.notes ?? ""}
+                    placeholder="Registre detalhes importantes deste atendimento"
+                  />
+                </Field>
+              </div>
+            </TabsContent>
+            <TabsContent value="information" className="command-tab-panel">
+              <div className="form-grid">
+                <Field label="Situação da comanda" full>
+                  <select
+                    name="status"
+                    className="form-select"
+                    defaultValue={appointment?.status ?? "pendente"}
+                  >
+                    {Object.entries(statusLabels).map(([key, label]) => (
+                      <option key={key} value={key}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <div className="command-information-card full">
+                  <span className="command-eyebrow">CADASTRO DA CLIENTE</span>
+                  <strong>
+                    {data.clients.find((item) => item.id === selectedClientId)?.name ||
+                      clientName ||
+                      "Cliente não selecionada"}
+                  </strong>
+                  <span>
+                    {data.clients.find((item) => item.id === selectedClientId)?.phone ||
+                      "Telefone não informado"}
+                  </span>
+                  <span>
+                    {data.clients.find((item) => item.id === selectedClientId)?.email ||
+                      "E-mail não informado"}
+                  </span>
+                </div>
+              </div>
+            </TabsContent>
+          </Tabs>
+        )}
         <div className="form-grid">
-          {editor.kind === "appointment" && (
-            <>
-              <Field label="Cliente *" full>
-                <select
-                  name="clientId"
-                  required
-                  defaultValue={appointment?.clientId ?? editor.clientId ?? ""}
-                  className="form-select"
-                >
-                  <option value="">Selecione uma cliente</option>
-                  {data.clients.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              <Field label="Serviço *">
-                <select
-                  name="serviceId"
-                  required
-                  className="form-select"
-                  value={selectedService}
-                  onChange={(e) => {
-                    setSelectedService(e.target.value);
-                    const s = data.services.find((item) => item.id === e.target.value);
-                    if (s) {
-                      setDuration(s.duration);
-                      setPrice(s.price);
-                    }
-                  }}
-                >
-                  {data.services
-                    .filter((s) => s.active || s.id === appointment?.serviceId)
-                    .map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.name}
-                        {!s.active ? " (inativo)" : ""}
-                      </option>
-                    ))}
-                </select>
-              </Field>
-              <Field label="Profissional *">
-                <select
-                  name="professionalId"
-                  required
-                  defaultValue={appointment?.professionalId ?? ""}
-                  className="form-select"
-                >
-                  <option value="">Selecione</option>
-                  {data.professionals
-                    .filter((p) => p.active || p.id === appointment?.professionalId)
-                    .map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name}
-                        {!p.active ? " (inativa)" : ""}
-                      </option>
-                    ))}
-                </select>
-              </Field>
-              <Field label="Data *">
-                <DateInput
-                  name="date"
-
-                  required
-                  defaultValue={appointment?.date ?? editor.date ?? today}
-                />
-              </Field>
-              <Field label="Horário *">
-                <Input
-                  name="time"
-                  type="time"
-                  required
-                  defaultValue={appointment?.time ?? editor.time ?? "09:00"}
-                />
-              </Field>
-              <Field label="Duração (min) *">
-                <Input
-                  name="duration"
-                  type="number"
-                  min="1"
-                  max="1440"
-                  required
-                  value={duration}
-                  onChange={(e) => setDuration(Number(e.target.value))}
-                />
-              </Field>
-              <Field label="Preço (R$) *">
-                <Input
-                  name="price"
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  required
-                  value={price}
-                  onChange={(e) => setPrice(Number(e.target.value))}
-                />
-              </Field>
-              <Field label="Situação" full>
-                <select
-                  name="status"
-                  className="form-select"
-                  defaultValue={appointment?.status ?? "pendente"}
-                >
-                  {Object.entries(statusLabels).map(([key, label]) => (
-                    <option key={key} value={key}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              <Field label="Observações" full>
-                <textarea
-                  className="rounded-md border p-3"
-                  name="notes"
-                  rows={3}
-                  defaultValue={appointment?.notes ?? ""}
-                  placeholder="Preferências, cuidados ou detalhes do atendimento"
-                />
-              </Field>
-            </>
-          )}
+          {" "}
           {editor.kind === "client" && (
             <>
               <Field label="Nome completo *" full>
@@ -567,14 +897,46 @@ function EditorForm({ editor }: { editor: EditorState }) {
             {error}
           </div>
         )}
-        <DialogFooter className="gap-2 border-t pt-5">
+        {conflict && (
+          <div className="form-conflict" role="alert">
+            <div>
+              <strong>Este horário já tem cliente marcada.</strong>
+              <p>
+                {conflict.clientName} está agendada às {conflict.appointment.time} com{" "}
+                {data.professionals.find((item) => item.id === conflict.appointment.professionalId)
+                  ?.name ?? "esta profissional"}
+                .
+              </p>
+              <p>Se continuar, os dois atendimentos ficarão no mesmo horário.</p>
+            </div>
+            <Button type="submit" name="command-intent" value="force-overlap" variant="outline">
+              Forçar encaixe
+            </Button>
+          </div>
+        )}
+        <DialogFooter
+          className={editor.kind === "appointment" ? "command-footer" : "gap-2 border-t pt-5"}
+        >
           <Button type="button" variant="outline" onClick={closeEditor}>
-            Cancelar
+            {editor.kind === "appointment" ? "Fechar" : "Cancelar"}
           </Button>
-          <Button type="submit">
-            <Save />
-            Salvar {titles[editor.kind]}
-          </Button>
+          {editor.kind === "appointment" ? (
+            <>
+              <Button type="submit" name="command-intent" value="save" variant="outline">
+                <Save /> {appointment ? "Atualizar comanda" : "Salvar comanda"}
+              </Button>
+              <Button type="submit" name="command-intent" value="confirm" variant="secondary">
+                Confirmar
+              </Button>
+              <Button type="submit" name="command-intent" value="finalize">
+                Finalizar comanda
+              </Button>
+            </>
+          ) : (
+            <Button type="submit">
+              <Save /> Salvar {titles[editor.kind]}
+            </Button>
+          )}
         </DialogFooter>
       </form>
     </>
