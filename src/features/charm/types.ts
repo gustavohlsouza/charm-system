@@ -1,4 +1,4 @@
-export type Status = "pendente" | "confirmado" | "concluido" | "cancelado";
+export type Status = "pendente" | "confirmado" | "concluido" | "cancelado" | "faltou";
 export type Color = "terracotta" | "sage" | "rose" | "gold" | "blue";
 export type ServiceCategory = "cabelo" | "unhas" | "estética" | "maquiagem" | "outros";
 export interface Client {
@@ -124,6 +124,14 @@ export interface ProductPurchase {
   date: string;
   payment: string;
 }
+export interface WaitingClient {
+  id: string;
+  clientId: string;
+  serviceId: string;
+  preferredDate: string;
+  notes: string;
+  createdAt: string;
+}
 export interface Salon {
   name: string;
   phone: string;
@@ -141,6 +149,7 @@ export interface CharmData {
   cashSessions: CashSession[];
   suppliers: Supplier[];
   purchases: ProductPurchase[];
+  waitingList: WaitingClient[];
   salon: Salon;
 }
 export type EditorKind = "appointment" | "client" | "professional" | "service" | "transaction";
@@ -150,6 +159,7 @@ export interface EditorState {
   date?: string;
   time?: string;
   clientId?: string;
+  serviceId?: string;
   professionalId?: string;
 }
 export type AppointmentSaveResult =
