@@ -42,6 +42,7 @@ const schema = z.object({
       professionalId: id,
       serviceId: id,
       serviceIds: z.array(id).optional(),
+      servicePrices: z.array(z.number().nonnegative()).optional(),
       payments: z
         .array(z.object({ method: z.string(), amount: z.number().nonnegative() }))
         .optional(),
