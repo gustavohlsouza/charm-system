@@ -27,10 +27,16 @@ export interface Service {
   color: Color;
   active: boolean;
 }
+export interface AppointmentPayment {
+  method: string;
+  amount: number;
+}
 export interface Appointment {
   id: string;
   clientId: string;
   serviceId: string;
+  serviceIds?: string[];
+  payments?: AppointmentPayment[];
   professionalId: string;
   date: string;
   time: string;
@@ -70,4 +76,9 @@ export interface EditorState {
   date?: string;
   time?: string;
   clientId?: string;
+  professionalId?: string;
 }
+export type AppointmentSaveResult =
+  | { kind: "conflict"; appointment: Appointment; clientName: string }
+  | { kind: "error"; message: string }
+  | null;
