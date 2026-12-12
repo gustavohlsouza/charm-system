@@ -65,6 +65,8 @@ const schema = z.object({
       appointmentId: z.string().optional(),
     }),
   ),
+  products: z.array(z.object({ id, name: z.string(), category: z.string(), quantity: z.number().nonnegative(), minimum: z.number().nonnegative(), cost: z.number().nonnegative(), price: z.number().nonnegative() })).default([]),
+  stockMovements: z.array(z.object({ id, productId: id, type: z.enum(["entrada", "saida"]), quantity: z.number().positive(), date: z.string(), reason: z.string() })).default([]),
   salon: z.object({
     name: z.string(),
     phone: z.string(),
