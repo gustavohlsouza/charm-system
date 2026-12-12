@@ -22,6 +22,26 @@ export function ReportsPage() {
   const start = startValue ?? defaults.start;
   const end = endValue ?? defaults.end;
   const totals = periodTotals(data, start, end);
+  const periodAppointments = data.appointments.filter((a) => a.date >= start && a.date <= end);
+  const missed = periodAppointments.filter((a) => a.status === "faltou").length;
+  const cancelled = periodAppointments.filter((a) => a.status === "cancelado").length;
+  const returning = data.clients
+    .map((client) => {
+      const visits = data.appointments.filter(
+        (a) => a.clientId === client.id && a.status === "concluido",
+      );
+      const last = visits
+        .map((a) => a.date)
+        .sort()
+        .at(-1);
+      const daysAway = last
+        ? Math.floor((parseDay(today).getTime() - parseDay(last).getTime()) / 86400000)
+        : -1;
+      return { client, last, daysAway, count: visits.length };
+    })
+    .filter((item) => item.last && item.daysAway >= 60)
+    .sort((a, b) => b.daysAway - a.daysAway)
+    .slice(0, 8);
   const ranking = (
     items: { id: string; name: string }[],
     key: "serviceId" | "professionalId" | "clientId",
@@ -183,7 +203,50 @@ export function ReportsPage() {
             <EmptyState message="As clientes com atendimentos concluídos aparecerão aqui." />
           )}
         </Panel>
+        <Panel title="Presença no período" subtitle="Cancelamentos e faltas registrados na agenda.">
+          <div className="attendance-summary">
+            <div>
+              <strong>{totals.completed.length}</strong>
+              <span>concluídos</span>
+            </div>
+            <div>
+              <strong>{missed}</strong>
+              <span>não compareceram</span>
+            </div>
+            <div>
+              <strong>{cancelled}</strong>
+              <span>cancelados</span>
+            </div>
+            <p>
+              Baseado nos agendamentos entre {dateLabel(start)} e {dateLabel(end)}.
+            </p>
+          </div>
+        </Panel>
+        <Panel title="Clientes para reconectar" subtitle="Último atendimento há 60 dias ou mais.">
+          {returning.length ? (
+            <div className="px-6 pb-6">
+              {returning.map(({ client, last, daysAway }) => (
+                <div
+                  key={client.id}
+                  className="flex items-center gap-3 border-b py-3 last:border-0"
+                >
+                  <Avatar name={client.name} color="rose" />
+                  <span className="min-w-0 flex-1 text-xs">
+                    {client.name}
+                    <span className="mt-1 block text-[10px] text-muted-foreground">
+                      Última visita: {dateLabel(last ?? "")}
+                    </span>
+                  </span>
+                  <span className="text-[11px] text-muted-foreground">{daysAway} dias</span>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <EmptyState message="Nenhuma cliente está há 60 dias sem atendimento." />
+          )}
+        </Panel>
       </div>
     </>
   );
 }
+
