@@ -51,6 +51,17 @@ export function FinancePage() {
     }))
     .filter((row) => row.item.price - row.paid > 0);
   const receivableTotal = receivables.reduce((sum, row) => sum + row.item.price - row.paid, 0);
+  const todayTransactions = data.transactions.filter((item) => item.date === today);
+  const todayIncome = todayTransactions
+    .filter((item) => item.type === "entrada")
+    .reduce((sum, item) => sum + item.amount, 0);
+  const todayExpenses = todayTransactions
+    .filter((item) => item.type === "despesa")
+    .reduce((sum, item) => sum + item.amount, 0);
+  const todayReceivable = receivables
+    .filter((row) => row.item.date === today)
+    .reduce((sum, row) => sum + row.item.price - row.paid, 0);
+  const todayCommissions = periodTotals(data, today, today).commissions;
   const openCash = (event: React.FormEvent) => {
     event.preventDefault();
     update(
@@ -134,6 +145,36 @@ export function FinancePage() {
           </Button>
         }
       />
+      <section className="daily-finance-grid" aria-label="Resumo financeiro de hoje">
+        <StatCard
+          label="Entradas hoje"
+          value={money(todayIncome)}
+          icon={ArrowDownLeft}
+          color="sage"
+          note="Recebimentos lançados hoje"
+        />
+        <StatCard
+          label="Despesas hoje"
+          value={money(todayExpenses)}
+          icon={ArrowUpRight}
+          color="terracotta"
+          note="Saídas registradas hoje"
+        />
+        <StatCard
+          label="A receber hoje"
+          value={money(todayReceivable)}
+          icon={Wallet}
+          color="blue"
+          note="Saldo pendente das comandas de hoje"
+        />
+        <StatCard
+          label="Comissões hoje"
+          value={money(todayCommissions)}
+          icon={Percent}
+          color="gold"
+          note="Estimativa sobre serviços concluídos"
+        />
+      </section>
       <Panel
         title="Caixa"
         subtitle={
@@ -511,3 +552,4 @@ export function FinancePage() {
     </>
   );
 }
+
