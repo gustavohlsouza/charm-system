@@ -1,5 +1,15 @@
 import { useState, type FormEvent } from "react";
-import { Save, Check, Plus, X, Scissors, CreditCard, NotebookText, Info } from "lucide-react";
+import {
+  Save,
+  Check,
+  Plus,
+  X,
+  Scissors,
+  CreditCard,
+  NotebookText,
+  Info,
+  Package,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DateInput } from "./date-input";
@@ -17,6 +27,7 @@ import { colorLabels, statusLabels, minutes, money } from "@/features/charm/logi
 import type {
   Appointment,
   AppointmentPayment,
+  CommandProductItem,
   Client,
   Professional,
   Service,
@@ -73,6 +84,9 @@ function EditorForm({ editor }: { editor: EditorState }) {
     null,
   );
   const initialClientId = appointment?.clientId ?? editor.clientId ?? "";
+  const [selectedProfessionalId, setSelectedProfessionalId] = useState(
+    appointment?.professionalId ?? editor.professionalId ?? "",
+  );
   const [selectedClientId, setSelectedClientId] = useState(initialClientId);
   const [clientName, setClientName] = useState(
     data.clients.find((item) => item.id === initialClientId)?.name ?? "",
@@ -83,9 +97,21 @@ function EditorForm({ editor }: { editor: EditorState }) {
       : [appointment?.serviceId ?? data.services.find((s) => s.active)?.id ?? ""],
   );
   const [servicePrices, setServicePrices] = useState<number[]>(() => {
-    const ids = appointment?.serviceIds?.length ? appointment.serviceIds : [appointment?.serviceId ?? data.services.find((s) => s.active)?.id ?? ""];
-    return ids.map((serviceId, index) => appointment?.servicePrices?.[index] ?? data.services.find((item) => item.id === serviceId)?.price ?? 0);
+    const ids = appointment?.serviceIds?.length
+      ? appointment.serviceIds
+      : [appointment?.serviceId ?? data.services.find((s) => s.active)?.id ?? ""];
+    return ids.map(
+      (serviceId, index) =>
+        appointment?.servicePrices?.[index] ??
+        data.services.find((item) => item.id === serviceId)?.price ??
+        0,
+    );
   });
+  const [commandProducts, setCommandProducts] = useState<CommandProductItem[]>(
+    appointment?.products ?? [],
+  );
+  const [discount, setDiscount] = useState(appointment?.discount ?? 0);
+  const [surcharge, setSurcharge] = useState(appointment?.surcharge ?? 0);
   const initialService = data.services.find((s) => s.id === selectedServiceIds[0]);
   const [duration, setDuration] = useState(appointment?.duration ?? initialService?.duration ?? 60);
   const [price, setPrice] = useState(appointment?.price ?? initialService?.price ?? 0);
@@ -142,12 +168,29 @@ function EditorForm({ editor }: { editor: EditorState }) {
         setCommandTab("payment");
         return;
       }
+      if (status === "concluido" && !appointment?.stockProcessed) {
+        const unavailable = commandProducts.find(
+          (line) =>
+            (data.products.find((product) => product.id === line.productId)?.quantity ?? 0) <
+            line.quantity,
+        );
+        if (unavailable) {
+          setError(
+            `Estoque insuficiente para ${data.products.find((product) => product.id === unavailable.productId)?.name ?? "um produto"}. Ajuste a quantidade ou reponha o estoque.`,
+          );
+          setCommandTab("items");
+          return;
+        }
+      }
       const next: Appointment = {
         id,
         clientId: text("clientId"),
         serviceId: selectedServiceIds[0] ?? "",
         serviceIds: selectedServiceIds,
         servicePrices,
+        products: commandProducts,
+        discount,
+        surcharge,
         payments: payments.filter((payment) => payment.amount > 0),
         professionalId: text("professionalId"),
         date: text("date"),
@@ -402,9 +445,16 @@ function EditorForm({ editor }: { editor: EditorState }) {
                                   ),
                                 );
                                 if (next) {
-                                  const previousLinePrice = servicePrices[index] ?? previous?.price ?? 0;
-                                  setServicePrices((current) => current.map((value, currentIndex) => currentIndex === index ? next.price : value));
-                                  setPrice((current) => Number((current - previousLinePrice + next.price).toFixed(2)));
+                                  const previousLinePrice =
+                                    servicePrices[index] ?? previous?.price ?? 0;
+                                  setServicePrices((current) =>
+                                    current.map((value, currentIndex) =>
+                                      currentIndex === index ? next.price : value,
+                                    ),
+                                  );
+                                  setPrice((current) =>
+                                    Number((current - previousLinePrice + next.price).toFixed(2)),
+                                  );
                                   setDuration((current) =>
                                     Math.max(
                                       1,
@@ -436,8 +486,14 @@ function EditorForm({ editor }: { editor: EditorState }) {
                                 onChange={(event) => {
                                   const nextPrice = Math.max(0, Number(event.target.value));
                                   const previousPrice = servicePrices[index] ?? 0;
-                                  setServicePrices((current) => current.map((value, currentIndex) => currentIndex === index ? nextPrice : value));
-                                  setPrice((current) => Number((current - previousPrice + nextPrice).toFixed(2)));
+                                  setServicePrices((current) =>
+                                    current.map((value, currentIndex) =>
+                                      currentIndex === index ? nextPrice : value,
+                                    ),
+                                  );
+                                  setPrice((current) =>
+                                    Number((current - previousPrice + nextPrice).toFixed(2)),
+                                  );
                                 }}
                               />
                             </label>
@@ -452,12 +508,11 @@ function EditorForm({ editor }: { editor: EditorState }) {
                                   setSelectedServiceIds((current) =>
                                     current.filter((_, currentIndex) => currentIndex !== index),
                                   );
-                                  setServicePrices((current) => current.filter((_, currentIndex) => currentIndex !== index));
+                                  setServicePrices((current) =>
+                                    current.filter((_, currentIndex) => currentIndex !== index),
+                                  );
                                   setPrice((current) =>
-                                    Math.max(
-                                      0,
-                                      Number((current - removedPrice).toFixed(2)),
-                                    ),
+                                    Math.max(0, Number((current - removedPrice).toFixed(2))),
                                   );
                                   setDuration((current) =>
                                     Math.max(1, current - (selected?.duration ?? 0)),
@@ -492,17 +547,215 @@ function EditorForm({ editor }: { editor: EditorState }) {
                       <strong>{duration} min</strong>
                       <span>Soma dos serviços</span>
                       <strong>
-                        {money(
-                          servicePrices.reduce((total, value) => total + value, 0),
-                        )}
+                        {money(servicePrices.reduce((total, value) => total + value, 0))}
                       </strong>
                     </div>
                   </div>
                 </div>
+                <div className="field full">
+                  <span>Produtos para venda</span>
+                  <div className="service-calculator">
+                    {commandProducts.map((line, index) => {
+                      const product = data.products.find((item) => item.id === line.productId);
+                      return (
+                        <div className="command-product-row" key={`${line.productId}-${index}`}>
+                          <strong>{product?.name ?? "Produto removido"}</strong>
+                          <label>
+                            Qtd.
+                            <Input
+                              aria-label={`Quantidade de ${product?.name ?? "produto"}`}
+                              type="number"
+                              min="1"
+                              step="1"
+                              value={line.quantity}
+                              onChange={(event) => {
+                                const quantity = Math.max(1, Number(event.target.value));
+                                setCommandProducts((current) =>
+                                  current.map((item, i) =>
+                                    i === index ? { ...item, quantity } : item,
+                                  ),
+                                );
+                                setPrice((current) =>
+                                  Number(
+                                    (current + (quantity - line.quantity) * line.unitPrice).toFixed(
+                                      2,
+                                    ),
+                                  ),
+                                );
+                              }}
+                            />
+                          </label>
+                          <label>
+                            Unitário
+                            <Input
+                              aria-label={`Preço de ${product?.name ?? "produto"}`}
+                              type="number"
+                              min="0"
+                              step="0.01"
+                              value={line.unitPrice}
+                              onChange={(event) => {
+                                const unitPrice = Math.max(0, Number(event.target.value));
+                                setCommandProducts((current) =>
+                                  current.map((item, i) =>
+                                    i === index ? { ...item, unitPrice } : item,
+                                  ),
+                                );
+                                setPrice((current) =>
+                                  Number(
+                                    (
+                                      current +
+                                      (unitPrice - line.unitPrice) * line.quantity
+                                    ).toFixed(2),
+                                  ),
+                                );
+                              }}
+                            />
+                          </label>
+                          <span>{money(line.quantity * line.unitPrice)}</span>
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            aria-label={`Remover ${product?.name ?? "produto"}`}
+                            onClick={() => {
+                              setCommandProducts((current) =>
+                                current.filter((_, i) => i !== index),
+                              );
+                              setPrice((current) =>
+                                Math.max(
+                                  0,
+                                  Number((current - line.quantity * line.unitPrice).toFixed(2)),
+                                ),
+                              );
+                            }}
+                          >
+                            <X />
+                          </Button>
+                        </div>
+                      );
+                    })}
+                    <label className="command-add-product">
+                      <Package />
+                      <span>Adicionar produto</span>
+                      <select
+                        className="form-select"
+                        value=""
+                        onChange={(event) => {
+                          const product = data.products.find(
+                            (item) => item.id === event.target.value,
+                          );
+                          if (!product) return;
+                          const item = {
+                            productId: product.id,
+                            quantity: 1,
+                            unitPrice: product.price,
+                          };
+                          setCommandProducts((current) => [...current, item]);
+                          setPrice((current) => Number((current + item.unitPrice).toFixed(2)));
+                        }}
+                      >
+                        <option value="">Selecionar produto</option>
+                        {data.products
+                          .filter((product) => product.quantity > 0)
+                          .map((product) => (
+                            <option key={product.id} value={product.id}>
+                              {product.name} · {money(product.price)} · {product.quantity} em
+                              estoque
+                            </option>
+                          ))}
+                      </select>
+                    </label>
+                  </div>
+                </div>
+                <div className="command-adjustments full">
+                  <Field label="Desconto (R$)">
+                    <Input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={discount}
+                      onChange={(event) => {
+                        const requested = Math.max(0, Number(event.target.value));
+                        const next = Math.min(requested, Math.max(0, price + discount - surcharge));
+                        setDiscount(next);
+                        setPrice((current) =>
+                          Math.max(0, Number((current - (next - discount)).toFixed(2))),
+                        );
+                      }}
+                    />
+                  </Field>
+                  <Field label="Acréscimo (R$)">
+                    <Input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={surcharge}
+                      onChange={(event) => {
+                        const next = Math.max(0, Number(event.target.value));
+                        setSurcharge(next);
+                        setPrice((current) =>
+                          Math.max(0, Number((current + (next - surcharge)).toFixed(2))),
+                        );
+                      }}
+                    />
+                  </Field>
+                  <div>
+                    <span>Total para cobrança</span>
+                    <strong>{money(price)}</strong>
+                  </div>
+                </div>
+                <div className="command-items-summary full">
+                  <strong>Resumo dos itens</strong>
+                  {selectedServiceIds.map((serviceId, index) => {
+                    const item = data.services.find((service) => service.id === serviceId);
+                    return (
+                      <div key={`${serviceId}-${index}`}>
+                        <span>
+                          {item?.name ?? "Serviço"} ·{" "}
+                          {data.professionals.find((person) => person.id === selectedProfessionalId)
+                            ?.name ?? "Selecione profissional"}
+                        </span>
+                        <span>{money(item?.price ?? 0)} padrão</span>
+                        <b>{money(servicePrices[index] ?? 0)}</b>
+                      </div>
+                    );
+                  })}
+                  {commandProducts.map((line, index) => (
+                    <div key={`${line.productId}-summary-${index}`}>
+                      <span>
+                        {data.products.find((item) => item.id === line.productId)?.name ??
+                          "Produto"}{" "}
+                        × {line.quantity}
+                      </span>
+                      <span>
+                        {money(
+                          data.products.find((item) => item.id === line.productId)?.price ?? 0,
+                        )}{" "}
+                        padrão
+                      </span>
+                      <b>{money(line.unitPrice * line.quantity)}</b>
+                    </div>
+                  ))}
+                  {!!discount && (
+                    <div>
+                      <span>Desconto</span>
+                      <span></span>
+                      <b>− {money(discount)}</b>
+                    </div>
+                  )}
+                  {!!surcharge && (
+                    <div>
+                      <span>Acréscimo</span>
+                      <span></span>
+                      <b>+ {money(surcharge)}</b>
+                    </div>
+                  )}
+                </div>
                 <Field label="Profissional *">
                   <select
                     name="professionalId"
-                    defaultValue={appointment?.professionalId ?? editor.professionalId ?? ""}
+                    value={selectedProfessionalId}
+                    onChange={(event) => setSelectedProfessionalId(event.target.value)}
                     className="form-select"
                   >
                     <option value="">Selecione</option>
@@ -695,6 +948,19 @@ function EditorForm({ editor }: { editor: EditorState }) {
                     {data.clients.find((item) => item.id === selectedClientId)?.email ||
                       "E-mail não informado"}
                   </span>
+                </div>
+                <div className="command-history full">
+                  <strong>Histórico da comanda</strong>
+                  {appointment?.history?.length ? (
+                    [...appointment.history].reverse().map((entry) => (
+                      <div key={entry.id}>
+                        <time>{entry.date}</time>
+                        <span>{entry.description}</span>
+                      </div>
+                    ))
+                  ) : (
+                    <p>As alterações e os pagamentos serão registrados aqui ao salvar.</p>
+                  )}
                 </div>
               </div>
             </TabsContent>
