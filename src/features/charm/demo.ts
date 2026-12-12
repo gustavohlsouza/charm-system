@@ -234,6 +234,23 @@ export function createDemo(today = "2026-12-02"): CharmData {
     ],
     stockMovements: [],
     cashSessions: [],
+    suppliers: [
+      {
+        id: "sup1",
+        name: "Distribuidora Bela Pro",
+        phone: "(11) 3000-1200",
+        email: "vendas@belapro.example",
+        notes: "Entrega às terças e quintas.",
+      },
+      {
+        id: "sup2",
+        name: "Atacado das Unhas",
+        phone: "(11) 3000-2400",
+        email: "contato@atacadounhas.example",
+        notes: "Pedido mínimo de R$ 200.",
+      },
+    ],
+    purchases: [],
   };
   const current: Appointment[] = [
     {
@@ -405,3 +422,4 @@ export function createDemo(today = "2026-12-02"): CharmData {
   );
   return data;
 }
+
