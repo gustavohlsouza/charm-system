@@ -16,6 +16,7 @@ export interface Professional {
   phone: string;
   color: Color;
   commission: number;
+  commissionByService?: Record<string, number>;
   active: boolean;
 }
 export interface Service {

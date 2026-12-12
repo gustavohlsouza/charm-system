@@ -220,7 +220,7 @@ export function AgendaPage({ initialDate }: { initialDate?: string }) {
                         "Equipe"}
                     </span>
                   </div>
-                  <span className={`status status-${item.status}`}>
+                    <span className={`status status-${item.status}`}>
                     {statusLabels[item.status]}
                   </span>
                   <div className="reminder-actions">
@@ -238,6 +238,7 @@ export function AgendaPage({ initialDate }: { initialDate?: string }) {
                         <Check /> Confirmar
                       </Button>
                     )}
+                    {link && <a className="reminder-whatsapp reminder-call" href={`tel:${client?.phone.replace(/\D/g, "")}`}>Ligar</a>}
                   </div>
                 </div>
               );
@@ -352,6 +353,16 @@ export function AgendaPage({ initialDate }: { initialDate?: string }) {
                   >
                     <CalendarDays /> Abrir agenda
                   </Button>
+                  {client?.phone && (
+                    <a
+                      className="reminder-whatsapp"
+                      href={appointmentReminderHref(client.phone, client.name, data.salon.name, item.preferredDate, "")}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      <MessageCircle /> Contatar
+                    </a>
+                  )}
                   <Button
                     size="icon"
                     variant="ghost"

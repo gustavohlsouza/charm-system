@@ -21,6 +21,7 @@ const schema = z.object({
       phone: z.string(),
       color,
       commission: z.number().min(0).max(100),
+      commissionByService: z.record(z.string(), z.number().min(0).max(100)).optional(),
       active: z.boolean(),
     }),
   ),

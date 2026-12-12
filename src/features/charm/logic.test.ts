@@ -67,6 +67,14 @@ describe("Completed appointments and finance", () => {
     const totals = periodTotals(data, "2026-12-02", "2026-12-02");
     expect(totals.commissions).toBe(150 * 0.35 + 55 * 0.4);
   });
+  it("uses a professional's service-specific commission and falls back to their default", () => {
+    const data = createDemo("2026-12-02");
+    data.professionals = data.professionals.map((person) =>
+      person.id === "p1" ? { ...person, commissionByService: { s1: 50 } } : person,
+    );
+    const totals = periodTotals(data, "2026-12-02", "2026-12-02");
+    expect(totals.commissions).toBe(150 * 0.5 + 55 * 0.4);
+  });
   it("filters totals inclusively by date and subtracts expenses from income", () => {
     const totals = periodTotals(createDemo("2026-12-02"), "2026-12-02", "2026-12-02");
     expect(totals.income).toBe(205);

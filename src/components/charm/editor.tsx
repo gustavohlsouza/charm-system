@@ -314,6 +314,13 @@ function EditorForm({ editor }: { editor: EditorState }) {
         setError("A comissão deve estar entre 0% e 100%.");
         return;
       }
+      for (const item of data.services) {
+        const value = text(`commission-service-${item.id}`);
+        if (value !== "" && (!Number.isFinite(Number(value)) || Number(value) < 0 || Number(value) > 100)) {
+          setError(`A comissão de ${item.name} deve ficar entre 0% e 100%.`);
+          return;
+        }
+      }
       const next: Professional = {
         id,
         name: text("name"),
@@ -321,6 +328,12 @@ function EditorForm({ editor }: { editor: EditorState }) {
         specialty: text("specialty"),
         color,
         commission: number("commission"),
+        commissionByService: Object.fromEntries(
+          data.services
+            .map((item) => [item.id, text(`commission-service-${item.id}`)] as const)
+            .filter(([, value]) => value !== "")
+            .map(([serviceId, value]) => [serviceId, Number(value)]),
+        ),
         active: professional?.active ?? true,
       };
       success = update(
@@ -1077,6 +1090,31 @@ function EditorForm({ editor }: { editor: EditorState }) {
                   required
                   defaultValue={professional?.commission ?? 30}
                 />
+              </Field>
+              <Field label="Comissão por serviço (%)" full>
+                <p className="text-xs text-muted-foreground">
+                  Ajuste serviços com percentuais diferentes. Se deixar em branco, vale a comissão padrão.
+                </p>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  {data.services.filter((item) => item.active || (professional?.commissionByService && item.id in professional.commissionByService)).map((item) => (
+                    <label key={item.id} className="flex items-center justify-between gap-3 rounded-md border p-3 text-sm">
+                      <span className="min-w-0">{item.name}</span>
+                      <span className="flex shrink-0 items-center gap-1">
+                        <Input
+                          name={`commission-service-${item.id}`}
+                          type="number"
+                          min="0"
+                          max="100"
+                          step="0.1"
+                          placeholder={String(professional?.commission ?? 30)}
+                          defaultValue={professional?.commissionByService?.[item.id] ?? ""}
+                          className="h-11 w-24 text-right"
+                        />
+                        %
+                      </span>
+                    </label>
+                  ))}
+                </div>
               </Field>
             </>
           )}

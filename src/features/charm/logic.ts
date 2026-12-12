@@ -398,12 +398,11 @@ export function periodTotals(data: CharmData, start: string, end: string) {
     (item) => item.status === "concluido" && item.date >= start && item.date <= end,
   );
   const commissions = completed.reduce((sum, item) => {
-    const serviceGross = (
-      item.servicePrices ??
-      appointmentServiceIds(item).map(
-        (id) => data.services.find((service) => service.id === id)?.price ?? 0,
-      )
-    ).reduce((total, value) => total + value, 0);
+    const serviceIds = appointmentServiceIds(item);
+    const serviceValues = item.servicePrices ?? serviceIds.map(
+      (id) => data.services.find((service) => service.id === id)?.price ?? 0,
+    );
+    const serviceGross = serviceValues.reduce((total, value) => total + value, 0);
     const productsGross = (item.products ?? []).reduce(
       (total, line) => total + line.unitPrice * line.quantity,
       0,
@@ -412,12 +411,15 @@ export function periodTotals(data: CharmData, start: string, end: string) {
     const serviceDiscount =
       gross > 0 ? (Math.min(item.discount ?? 0, gross) * serviceGross) / gross : 0;
     const commissionable = Math.max(0, serviceGross - serviceDiscount);
-    return (
-      sum +
-      (commissionable *
-        (data.professionals.find((p) => p.id === item.professionalId)?.commission ?? 0)) /
-        100
-    );
+    const professional = data.professionals.find((p) => p.id === item.professionalId);
+    const commission = serviceValues.reduce((total, value, index) => {
+      const id = serviceIds[index];
+      const weight = serviceGross > 0 ? value / serviceGross : 0;
+      const netValue = Math.max(0, value - serviceDiscount * weight);
+      const rate = professional?.commissionByService?.[id ?? ""] ?? professional?.commission ?? 0;
+      return total + (netValue * rate) / 100;
+    }, 0);
+    return sum + (serviceGross > 0 ? commission : (commissionable * (professional?.commission ?? 0)) / 100);
   }, 0);
   return { income, expenses, balance: income - expenses, commissions, completed };
 }

@@ -9,6 +9,7 @@ describe("Charm navigation", () => {
     "/clientes",
     "/equipe",
     "/servicos",
+    "/estoque",
     "/financeiro",
     "/relatorios",
     "/configuracoes",
