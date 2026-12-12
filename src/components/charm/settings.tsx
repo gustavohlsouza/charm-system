@@ -1,11 +1,48 @@
 import { type FormEvent } from "react";
-import { Save, RotateCcw, ShieldCheck, Sprout } from "lucide-react";
+import { Save, RotateCcw, ShieldCheck, Sprout, Download, Upload } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useCharm } from "@/features/charm/store";
 import { PageHeading, Field } from "./shared";
+import { parseCharmData } from "@/features/charm/storage";
 export function SettingsPage() {
-  const { data, update, confirm, reset, ready } = useCharm();
+  const { data, today, update, confirm, reset, ready } = useCharm();
+  const downloadBackup = () => {
+    const contents = JSON.stringify(
+      { application: "Charm", version: 1, exportedAt: new Date().toISOString(), data },
+      null,
+      2,
+    );
+    const url = URL.createObjectURL(new Blob([contents], { type: "application/json" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `charm-backup-${today}.json`;
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    toast.success("Backup baixado.");
+  };
+  const importBackup = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    try {
+      const parsed = JSON.parse(await file.text()) as { data?: unknown };
+      const restored = parseCharmData(
+        parsed && typeof parsed === "object" && "data" in parsed ? parsed.data : parsed,
+      );
+      confirm({
+        title: "Importar backup?",
+        description:
+          "Os dados deste navegador serão substituídos pelo conteúdo do arquivo. Baixe um backup atual antes de continuar se quiser guardá-lo.",
+        action: "Importar dados",
+        destructive: true,
+        onConfirm: () => update(() => restored, "Backup importado com sucesso."),
+      });
+    } catch {
+      toast.error("Não foi possível importar. Escolha um arquivo JSON de backup do Charm válido.");
+    }
+    event.target.value = "";
+  };
   const save = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
@@ -79,6 +116,37 @@ export function SettingsPage() {
         </p>
       </section>
       <section className="settings-section">
+        <div className="mb-3 flex items-center gap-3">
+          <span className="stat-icon color-blue">
+            <ShieldCheck />
+          </span>
+          <div>
+            <h2 className="text-base font-medium">Backup e restauração</h2>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Exporte seus cadastros e movimentos para guardar uma cópia ou importar em outro
+              dispositivo.
+            </p>
+          </div>
+        </div>
+        <div className="backup-actions">
+          <Button type="button" onClick={downloadBackup}>
+            <Download /> Baixar backup
+          </Button>
+          <label className="backup-import-button">
+            <Upload /> Importar backup
+            <input
+              type="file"
+              accept="application/json,.json"
+              onChange={(event) => void importBackup(event)}
+            />
+          </label>
+        </div>
+        <p className="mt-3 text-[11px] text-muted-foreground">
+          O arquivo inclui clientes, agenda, caixa, estoque, fornecedores e financeiro. Guarde o
+          arquivo em local seguro.
+        </p>
+      </section>
+      <section className="settings-section">
         <h2 className="text-base font-medium">Recomeçar a demonstração</h2>
         <p className="mb-5 mt-2 text-xs leading-relaxed text-muted-foreground">
           Restaure os cadastros e agendamentos de exemplo. Suas alterações locais serão apagadas.
@@ -103,3 +171,4 @@ export function SettingsPage() {
     </>
   );
 }
+
