@@ -1,4 +1,4 @@
-import type { Appointment, CharmData, Color, Status, Transaction } from "./types";
+import type { Appointment, CharmData, Color, Service, Status, Transaction } from "./types";
 export const statusLabels: Record<Status, string> = {
   pendente: "Pendente",
   confirmado: "Confirmado",
@@ -33,6 +33,17 @@ export const minutes = (time: string) => {
   const [hours = "0", mins = "0"] = time.split(":");
   return Number(hours) * 60 + Number(mins);
 };
+export const appointmentServiceIds = (
+  appointment: Pick<Appointment, "serviceId" | "serviceIds">,
+) => (appointment.serviceIds?.length ? appointment.serviceIds : [appointment.serviceId]);
+export const appointmentServiceNames = (
+  appointment: Pick<Appointment, "serviceId" | "serviceIds">,
+  services: Service[],
+) =>
+  appointmentServiceIds(appointment)
+    .map((id) => services.find((service) => service.id === id)?.name)
+    .filter((name): name is string => Boolean(name))
+    .join(" + ");
 export function conflictingAppointment(candidate: Appointment, appointments: Appointment[]) {
   if (candidate.status === "cancelado") return undefined;
   return appointments.find(
@@ -50,24 +61,47 @@ export function completeAppointment(data: CharmData, id: string, createIncome: b
   if (!appointment) return data;
   const alreadyExists = data.transactions.some((item) => item.appointmentId === id);
   const client = data.clients.find((item) => item.id === appointment.clientId);
-  const service = data.services.find((item) => item.id === appointment.serviceId);
-  const income: Transaction = {
-    id: `income-${id}`,
-    type: "entrada",
-    description: `${service?.name ?? "Atendimento"} · ${client?.name ?? "Cliente"}`,
-    category: "Serviços",
-    amount: appointment.price,
-    date: appointment.date,
-    payment: "Não informado",
-    appointmentId: id,
-  };
+  const description = `${appointmentServiceNames(appointment, data.services) || "Atendimento"} · ${client?.name ?? "Cliente"}`;
+  const payments = appointment.payments?.filter((payment) => payment.amount > 0) ?? [];
+  let remaining = appointment.price;
+  const incomeRows: Transaction[] = payments.length
+    ? payments.flatMap((payment, index) => {
+        const amount = Math.min(payment.amount, remaining);
+        remaining -= amount;
+        return amount > 0
+          ? [
+              {
+                id: `income-${id}-${index + 1}`,
+                type: "entrada",
+                description,
+                category: "Serviços",
+                amount,
+                date: appointment.date,
+                payment: payment.method,
+                appointmentId: id,
+              },
+            ]
+          : [];
+      })
+    : [
+        {
+          id: `income-${id}`,
+          type: "entrada",
+          description,
+          category: "Serviços",
+          amount: appointment.price,
+          date: appointment.date,
+          payment: "Não informado",
+          appointmentId: id,
+        },
+      ];
   return {
     ...data,
     appointments: data.appointments.map((item) =>
       item.id === id ? { ...item, status: "concluido" } : item,
     ),
     transactions:
-      createIncome && !alreadyExists ? [...data.transactions, income] : data.transactions,
+      createIncome && !alreadyExists ? [...data.transactions, ...incomeRows] : data.transactions,
   };
 }
 export function periodTotals(data: CharmData, start: string, end: string) {
