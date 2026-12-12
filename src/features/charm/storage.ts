@@ -128,6 +128,25 @@ const schema = z.object({
       }),
     )
     .default([]),
+  suppliers: z
+    .array(
+      z.object({ id, name: z.string(), phone: z.string(), email: z.string(), notes: z.string() }),
+    )
+    .default([]),
+  purchases: z
+    .array(
+      z.object({
+        id,
+        supplierId: id,
+        productId: id,
+        quantity: z.number().positive(),
+        unitCost: z.number().nonnegative(),
+        total: z.number().nonnegative(),
+        date: z.string(),
+        payment: z.string(),
+      }),
+    )
+    .default([]),
   salon: z.object({
     name: z.string(),
     phone: z.string(),
@@ -135,6 +154,9 @@ const schema = z.object({
     tagline: z.string(),
   }),
 });
+export function parseCharmData(value: unknown): CharmData {
+  return schema.parse(value) as CharmData;
+}
 export interface DataRepository {
   read(): CharmData | null;
   write(data: CharmData): void;
@@ -150,3 +172,4 @@ export const localRepository: DataRepository = {
     localStorage.setItem("charm-data-v1", JSON.stringify(data));
   },
 };
+
