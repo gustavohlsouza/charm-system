@@ -65,7 +65,7 @@ const schema = z.object({
       time: z.string(),
       duration: z.number().positive(),
       price: z.number().nonnegative(),
-      status: z.enum(["pendente", "confirmado", "concluido", "cancelado"]),
+      status: z.enum(["pendente", "confirmado", "concluido", "cancelado", "faltou"]),
       notes: z.string(),
     }),
   ),
@@ -144,6 +144,18 @@ const schema = z.object({
         total: z.number().nonnegative(),
         date: z.string(),
         payment: z.string(),
+      }),
+    )
+    .default([]),
+  waitingList: z
+    .array(
+      z.object({
+        id,
+        clientId: id,
+        serviceId: id,
+        preferredDate: z.string(),
+        notes: z.string(),
+        createdAt: z.string(),
       }),
     )
     .default([]),
