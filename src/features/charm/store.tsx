@@ -212,7 +212,11 @@ export function CharmProvider({ children }: { children: ReactNode }) {
             next,
           );
         },
-        status === "cancelado" ? "Agendamento cancelado." : "Agendamento confirmado.",
+        status === "cancelado"
+          ? "Agendamento cancelado."
+          : status === "faltou"
+            ? "Não comparecimento registrado no histórico."
+            : "Agendamento confirmado.",
       );
     if (status === "cancelado") {
       const completed =
@@ -306,3 +310,4 @@ export function useCharm() {
   if (!context) throw new Error("CharmProvider is required");
   return context;
 }
+
