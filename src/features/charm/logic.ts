@@ -22,6 +22,19 @@ export const dateLabel = (day: string, options?: Intl.DateTimeFormatOptions) =>
     "pt-BR",
     options ?? { day: "2-digit", month: "2-digit", year: "numeric" },
   );
+export function appointmentReminderHref(
+  phone: string,
+  clientName: string,
+  salonName: string,
+  date: string,
+  time: string,
+) {
+  const digits = phone.replace(/\D/g, "");
+  const message = `Olá, ${clientName}! Passando para lembrar do seu horário no ${salonName} em ${dateLabel(date)} às ${time}. Para confirmar sua presença, responda por aqui. Se precisar reagendar, é só nos avisar.`;
+  return digits.length >= 10
+    ? `https://wa.me/55${digits.replace(/^55/, "")}?text=${encodeURIComponent(message)}`
+    : "";
+}
 export const initials = (name: string) =>
   name
     .split(" ")
@@ -419,3 +432,4 @@ export const normalized = (value: string) =>
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase();
+
