@@ -195,12 +195,45 @@ export function createDemo(today = "2026-12-02"): CharmData {
     appointments: [],
     transactions: [],
     products: [
-      { id: "pr1", name: "Shampoo hidratante", category: "Cabelo", quantity: 8, minimum: 3, cost: 28, price: 49.9 },
-      { id: "pr2", name: "Máscara nutritiva", category: "Cabelo", quantity: 2, minimum: 4, cost: 42, price: 79.9 },
-      { id: "pr3", name: "Óleo finalizador", category: "Finalização", quantity: 6, minimum: 2, cost: 31, price: 59.9 },
-      { id: "pr4", name: "Esmalte nude", category: "Unhas", quantity: 12, minimum: 4, cost: 5, price: 12 },
+      {
+        id: "pr1",
+        name: "Shampoo hidratante",
+        category: "Cabelo",
+        quantity: 8,
+        minimum: 3,
+        cost: 28,
+        price: 49.9,
+      },
+      {
+        id: "pr2",
+        name: "Máscara nutritiva",
+        category: "Cabelo",
+        quantity: 2,
+        minimum: 4,
+        cost: 42,
+        price: 79.9,
+      },
+      {
+        id: "pr3",
+        name: "Óleo finalizador",
+        category: "Finalização",
+        quantity: 6,
+        minimum: 2,
+        cost: 31,
+        price: 59.9,
+      },
+      {
+        id: "pr4",
+        name: "Esmalte nude",
+        category: "Unhas",
+        quantity: 12,
+        minimum: 4,
+        cost: 5,
+        price: 12,
+      },
     ],
     stockMovements: [],
+    cashSessions: [],
   };
   const current: Appointment[] = [
     {
@@ -324,14 +357,12 @@ export function createDemo(today = "2026-12-02"): CharmData {
       notes: "",
     });
   }
-  const future = current
-    .slice(2, 6)
-    .map((a, i) => ({
-      ...a,
-      id: `future-${i}`,
-      date: offset(i < 2 ? 1 : 2),
-      status: "confirmado" as const,
-    }));
+  const future = current.slice(2, 6).map((a, i) => ({
+    ...a,
+    id: `future-${i}`,
+    date: offset(i < 2 ? 1 : 2),
+    status: "confirmado" as const,
+  }));
   data.appointments = [...history, ...current, ...future];
   data.transactions = [...history, ...current.filter((a) => a.status === "concluido")].map((a) => ({
     id: `income-${a.id}`,
