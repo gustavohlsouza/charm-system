@@ -56,13 +56,73 @@ export function conflictingAppointment(candidate: Appointment, appointments: App
       minutes(other.time) < minutes(candidate.time) + candidate.duration,
   );
 }
+function commandIncomeRows(appointment: Appointment, data: CharmData): Transaction[] {
+  const serviceIds = appointmentServiceIds(appointment);
+  const serviceItems = serviceIds.map((id) => data.services.find((service) => service.id === id));
+  const serviceGross = (
+    appointment.servicePrices ?? serviceItems.map((service) => service?.price ?? 0)
+  ).reduce((sum, value) => sum + value, 0);
+  const productGross = (appointment.products ?? []).reduce(
+    (sum, line) => sum + line.unitPrice * line.quantity,
+    0,
+  );
+  const gross = serviceGross + productGross;
+  let serviceRemaining = gross > 0 ? (appointment.price * serviceGross) / gross : appointment.price;
+  let productRemaining = appointment.price - serviceRemaining;
+  let totalRemaining = appointment.price;
+  const client = data.clients.find((item) => item.id === appointment.clientId);
+  const serviceName =
+    serviceItems
+      .map((item) => item?.name)
+      .filter(Boolean)
+      .join(" + ") || "Atendimento";
+  const productName =
+    (appointment.products ?? [])
+      .map((line) => data.products.find((item) => item.id === line.productId)?.name ?? "Produto")
+      .join(", ") || "Produtos";
+  return (appointment.payments ?? [])
+    .filter((payment) => payment.amount > 0)
+    .flatMap((payment) => {
+      const amount = Math.min(payment.amount, totalRemaining);
+      totalRemaining -= amount;
+      const serviceAmount = Math.min(amount, serviceRemaining);
+      serviceRemaining -= serviceAmount;
+      const productAmount = Math.min(amount - serviceAmount, productRemaining);
+      productRemaining -= productAmount;
+      const rows: Transaction[] = [];
+      if (serviceAmount > 0)
+        rows.push({
+          id: crypto.randomUUID(),
+          type: "entrada",
+          description: `${serviceName} · ${client?.name ?? "Cliente"}`,
+          category: "Serviços",
+          amount: serviceAmount,
+          date: appointment.date,
+          payment: payment.method,
+          appointmentId: appointment.id,
+        });
+      if (productAmount > 0)
+        rows.push({
+          id: crypto.randomUUID(),
+          type: "entrada",
+          description: `${productName} · ${client?.name ?? "Cliente"}`,
+          category: "Venda de produtos",
+          amount: productAmount,
+          date: appointment.date,
+          payment: payment.method,
+          appointmentId: appointment.id,
+        });
+      return rows;
+    });
+}
 export function completeAppointment(data: CharmData, id: string, createIncome: boolean): CharmData {
   const appointment = data.appointments.find((item) => item.id === id);
   if (!appointment) return data;
-  const alreadyExists = data.transactions.some((item) => item.appointmentId === id);
-  const client = data.clients.find((item) => item.id === appointment.clientId);
-  const description = `${appointmentServiceNames(appointment, data.services) || "Atendimento"} · ${client?.name ?? "Cliente"}`;
   const payments = appointment.payments?.filter((payment) => payment.amount > 0) ?? [];
+  const recordedBalance = data.transactions
+    .filter((item) => item.appointmentId === id)
+    .reduce((sum, item) => sum + (item.type === "entrada" ? item.amount : -item.amount), 0);
+  const alreadyRecorded = Math.abs(recordedBalance) > 0.001;
   const products = appointment.products ?? [];
   const stockMovements = [...(data.stockMovements ?? [])];
   const updatedProducts = appointment.stockProcessed
@@ -73,7 +133,7 @@ export function completeAppointment(data: CharmData, id: string, createIncome: b
           .reduce((sum, item) => sum + item.quantity, 0);
         if (!quantitySold) return product;
         stockMovements.unshift({
-          id: `sale-${id}-${product.id}`,
+          id: crypto.randomUUID(),
           productId: product.id,
           type: "saida",
           quantity: quantitySold,
@@ -82,38 +142,43 @@ export function completeAppointment(data: CharmData, id: string, createIncome: b
         });
         return { ...product, quantity: Math.max(0, product.quantity - quantitySold) };
       });
-  let remaining = appointment.price;
-  const incomeRows: Transaction[] = payments.length
-    ? payments.flatMap((payment, index) => {
-        const amount = Math.min(payment.amount, remaining);
-        remaining -= amount;
-        return amount > 0
-          ? [
-              {
-                id: `income-${id}-${index + 1}`,
-                type: "entrada",
-                description,
-                category: "Serviços",
-                amount,
-                date: appointment.date,
-                payment: payment.method,
-                appointmentId: id,
-              },
-            ]
-          : [];
-      })
-    : [
-        {
-          id: `income-${id}`,
-          type: "entrada",
-          description,
-          category: "Serviços",
-          amount: appointment.price,
-          date: appointment.date,
-          payment: "Não informado",
-          appointmentId: id,
-        },
-      ];
+  const incomeRows = commandIncomeRows(appointment, data);
+  let cashRemaining = appointment.price;
+  const cashPaid =
+    createIncome && !appointment.financialProcessed && !alreadyRecorded
+      ? payments.reduce((sum, payment) => {
+          const received = Math.min(payment.amount, cashRemaining);
+          cashRemaining -= received;
+          return sum + (payment.method === "Dinheiro" ? received : 0);
+        }, 0)
+      : 0;
+  const openSession = [...(data.cashSessions ?? [])]
+    .reverse()
+    .find((session) => session.status === "aberto");
+  const cashSessions =
+    openSession && cashPaid > 0
+      ? data.cashSessions.map((session) =>
+          session.id === openSession.id
+            ? {
+                ...session,
+                movements: [
+                  ...session.movements,
+                  {
+                    id: crypto.randomUUID(),
+                    type: "entrada" as const,
+                    amount: cashPaid,
+                    note: `Recebimento da comanda ${id}`,
+                    time: new Date().toLocaleTimeString("pt-BR", {
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    }),
+                    appointmentId: id,
+                  },
+                ],
+              }
+            : session,
+        )
+      : data.cashSessions;
   return {
     ...data,
     appointments: data.appointments.map((item) =>
@@ -122,6 +187,7 @@ export function completeAppointment(data: CharmData, id: string, createIncome: b
             ...item,
             status: "concluido",
             stockProcessed: true,
+            financialProcessed: createIncome || item.financialProcessed,
             history:
               item.status === "concluido"
                 ? item.history
@@ -140,8 +206,170 @@ export function completeAppointment(data: CharmData, id: string, createIncome: b
     ),
     products: updatedProducts,
     stockMovements,
+    cashSessions,
     transactions:
-      createIncome && !alreadyExists ? [...data.transactions, ...incomeRows] : data.transactions,
+      createIncome && !appointment.financialProcessed && !alreadyRecorded
+        ? [...data.transactions, ...incomeRows]
+        : data.transactions,
+  };
+}
+
+export function reconcileAppointmentEdit(
+  data: CharmData,
+  previous: Appointment | undefined,
+  next: Appointment,
+): CharmData {
+  if (!previous || (previous.status !== "concluido" && next.status !== "concluido")) return data;
+  const productsChanged =
+    JSON.stringify(previous.products ?? []) !== JSON.stringify(next.products ?? []) ||
+    previous.status !== next.status;
+  const financialChanged =
+    previous.price !== next.price ||
+    JSON.stringify(previous.payments ?? []) !== JSON.stringify(next.payments ?? []) ||
+    JSON.stringify(previous.servicePrices ?? []) !== JSON.stringify(next.servicePrices ?? []) ||
+    JSON.stringify(previous.serviceIds ?? [previous.serviceId]) !==
+      JSON.stringify(next.serviceIds ?? [next.serviceId]) ||
+    JSON.stringify(previous.products ?? []) !== JSON.stringify(next.products ?? []) ||
+    previous.status !== next.status;
+  let products = data.products;
+  let stockMovements = data.stockMovements ?? [];
+  const oldUnits = new Map<string, number>();
+  const newUnits = new Map<string, number>();
+  for (const item of previous.products ?? [])
+    oldUnits.set(item.productId, (oldUnits.get(item.productId) ?? 0) + item.quantity);
+  if (next.status === "concluido")
+    for (const item of next.products ?? [])
+      newUnits.set(item.productId, (newUnits.get(item.productId) ?? 0) + item.quantity);
+  if (previous.stockProcessed && productsChanged) {
+    const deltas = new Map(
+      [...oldUnits.keys(), ...newUnits.keys()].map((key) => [
+        key,
+        (oldUnits.get(key) ?? 0) - (newUnits.get(key) ?? 0),
+      ]),
+    );
+    products = data.products.map((product) => ({
+      ...product,
+      quantity: Math.max(0, product.quantity + (deltas.get(product.id) ?? 0)),
+    }));
+    stockMovements = [...stockMovements];
+    for (const [productId, delta] of deltas)
+      if (delta !== 0)
+        stockMovements.unshift({
+          id: crypto.randomUUID(),
+          productId,
+          type: delta > 0 ? "entrada" : "saida",
+          quantity: Math.abs(delta),
+          date: localDay(),
+          reason: `Ajuste da comanda ${next.id}`,
+        });
+  }
+  let transactions = data.transactions;
+  let cashSessions = data.cashSessions ?? [];
+  if (
+    previous.status === "concluido" &&
+    financialChanged &&
+    (previous.financialProcessed ||
+      data.transactions.some((item) => item.appointmentId === previous.id))
+  ) {
+    const linked = data.transactions.filter((item) => item.appointmentId === previous.id);
+    const previousNet = linked.reduce(
+      (sum, item) => sum + (item.type === "entrada" ? item.amount : -item.amount),
+      0,
+    );
+    const reversals: Transaction[] =
+      previousNet > 0
+        ? [
+            {
+              id: crypto.randomUUID(),
+              type: "despesa",
+              description: `Estorno da comanda ${next.id}`,
+              category: "Estorno",
+              amount: previousNet,
+              date: localDay(),
+              payment: "Ajuste",
+              appointmentId: next.id,
+            },
+          ]
+        : previousNet < 0
+          ? [
+              {
+                id: crypto.randomUUID(),
+                type: "entrada",
+                description: `Reversão de estorno ${next.id}`,
+                category: "Ajuste",
+                amount: Math.abs(previousNet),
+                date: localDay(),
+                payment: "Ajuste",
+                appointmentId: next.id,
+              },
+            ]
+          : [];
+    const replacements = next.status === "concluido" ? commandIncomeRows(next, data) : [];
+    transactions = [...transactions, ...reversals, ...replacements];
+    const cashNet = cashSessions
+      .flatMap((session) =>
+        session.movements
+          .filter((movement) => movement.appointmentId === next.id)
+          .map((movement) => (movement.type === "entrada" ? movement.amount : -movement.amount)),
+      )
+      .reduce((sum, value) => sum + value, 0);
+    let cashRemaining = next.price;
+    const cashDesired =
+      next.status === "concluido"
+        ? (next.payments ?? []).reduce((sum, payment) => {
+            const amount = Math.min(payment.amount, cashRemaining);
+            cashRemaining -= amount;
+            return sum + (payment.method === "Dinheiro" ? amount : 0);
+          }, 0)
+        : 0;
+    const cashDelta = cashDesired - cashNet;
+    if (Math.abs(cashDelta) > 0.001 && cashSessions.length) {
+      const target =
+        [...cashSessions].reverse().find((session) => session.status === "aberto") ??
+        [...cashSessions]
+          .reverse()
+          .find((session) =>
+            session.movements.some((movement) => movement.appointmentId === next.id),
+          );
+      if (target)
+        cashSessions = cashSessions.map((session) =>
+          session.id === target.id
+            ? {
+                ...session,
+                movements: [
+                  ...session.movements,
+                  {
+                    id: crypto.randomUUID(),
+                    type: cashDelta > 0 ? "entrada" : "saida",
+                    amount: Math.abs(cashDelta),
+                    note: `Ajuste/estorno da comanda ${next.id}`,
+                    time: new Date().toLocaleTimeString("pt-BR", {
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    }),
+                    appointmentId: next.id,
+                  },
+                ],
+              }
+            : session,
+        );
+    }
+  }
+  return {
+    ...data,
+    products,
+    stockMovements,
+    transactions,
+    cashSessions,
+    appointments: data.appointments.map((item) =>
+      item.id === next.id
+        ? {
+            ...next,
+            stockProcessed: next.status === "concluido" && previous.stockProcessed,
+            financialProcessed: next.status === "concluido",
+          }
+        : item,
+    ),
   };
 }
 export function periodTotals(data: CharmData, start: string, end: string) {
@@ -155,14 +383,28 @@ export function periodTotals(data: CharmData, start: string, end: string) {
   const completed = data.appointments.filter(
     (item) => item.status === "concluido" && item.date >= start && item.date <= end,
   );
-  const commissions = completed.reduce(
-    (sum, item) =>
+  const commissions = completed.reduce((sum, item) => {
+    const serviceGross = (
+      item.servicePrices ??
+      appointmentServiceIds(item).map(
+        (id) => data.services.find((service) => service.id === id)?.price ?? 0,
+      )
+    ).reduce((total, value) => total + value, 0);
+    const productsGross = (item.products ?? []).reduce(
+      (total, line) => total + line.unitPrice * line.quantity,
+      0,
+    );
+    const gross = serviceGross + productsGross;
+    const serviceDiscount =
+      gross > 0 ? (Math.min(item.discount ?? 0, gross) * serviceGross) / gross : 0;
+    const commissionable = Math.max(0, serviceGross - serviceDiscount);
+    return (
       sum +
-      (item.price *
+      (commissionable *
         (data.professionals.find((p) => p.id === item.professionalId)?.commission ?? 0)) /
-        100,
-    0,
-  );
+        100
+    );
+  }, 0);
   return { income, expenses, balance: income - expenses, commissions, completed };
 }
 export const monthRange = (day: string) => {
