@@ -82,6 +82,10 @@ function EditorForm({ editor }: { editor: EditorState }) {
       ? appointment.serviceIds
       : [appointment?.serviceId ?? data.services.find((s) => s.active)?.id ?? ""],
   );
+  const [servicePrices, setServicePrices] = useState<number[]>(() => {
+    const ids = appointment?.serviceIds?.length ? appointment.serviceIds : [appointment?.serviceId ?? data.services.find((s) => s.active)?.id ?? ""];
+    return ids.map((serviceId, index) => appointment?.servicePrices?.[index] ?? data.services.find((item) => item.id === serviceId)?.price ?? 0);
+  });
   const initialService = data.services.find((s) => s.id === selectedServiceIds[0]);
   const [duration, setDuration] = useState(appointment?.duration ?? initialService?.duration ?? 60);
   const [price, setPrice] = useState(appointment?.price ?? initialService?.price ?? 0);
@@ -143,6 +147,7 @@ function EditorForm({ editor }: { editor: EditorState }) {
         clientId: text("clientId"),
         serviceId: selectedServiceIds[0] ?? "",
         serviceIds: selectedServiceIds,
+        servicePrices,
         payments: payments.filter((payment) => payment.amount > 0),
         professionalId: text("professionalId"),
         date: text("date"),
@@ -397,11 +402,9 @@ function EditorForm({ editor }: { editor: EditorState }) {
                                   ),
                                 );
                                 if (next) {
-                                  setPrice((current) =>
-                                    Number(
-                                      (current - (previous?.price ?? 0) + next.price).toFixed(2),
-                                    ),
-                                  );
+                                  const previousLinePrice = servicePrices[index] ?? previous?.price ?? 0;
+                                  setServicePrices((current) => current.map((value, currentIndex) => currentIndex === index ? next.price : value));
+                                  setPrice((current) => Number((current - previousLinePrice + next.price).toFixed(2)));
                                   setDuration((current) =>
                                     Math.max(
                                       1,
@@ -422,9 +425,22 @@ function EditorForm({ editor }: { editor: EditorState }) {
                                   </option>
                                 ))}
                             </select>
-                            <span className="service-calculator-price">
-                              {selected ? money(selected.price) : "—"}
-                            </span>
+                            <label className="service-calculator-price-field">
+                              <span>Preço</span>
+                              <Input
+                                aria-label={`Preço de ${selected?.name ?? `serviço ${index + 1}`}`}
+                                type="number"
+                                min="0"
+                                step="0.01"
+                                value={servicePrices[index] ?? selected?.price ?? 0}
+                                onChange={(event) => {
+                                  const nextPrice = Math.max(0, Number(event.target.value));
+                                  const previousPrice = servicePrices[index] ?? 0;
+                                  setServicePrices((current) => current.map((value, currentIndex) => currentIndex === index ? nextPrice : value));
+                                  setPrice((current) => Number((current - previousPrice + nextPrice).toFixed(2)));
+                                }}
+                              />
+                            </label>
                             {selectedServiceIds.length > 1 && (
                               <Button
                                 type="button"
@@ -432,13 +448,15 @@ function EditorForm({ editor }: { editor: EditorState }) {
                                 variant="ghost"
                                 aria-label={`Remover ${selected?.name ?? "serviço"}`}
                                 onClick={() => {
+                                  const removedPrice = servicePrices[index] ?? selected?.price ?? 0;
                                   setSelectedServiceIds((current) =>
                                     current.filter((_, currentIndex) => currentIndex !== index),
                                   );
+                                  setServicePrices((current) => current.filter((_, currentIndex) => currentIndex !== index));
                                   setPrice((current) =>
                                     Math.max(
                                       0,
-                                      Number((current - (selected?.price ?? 0)).toFixed(2)),
+                                      Number((current - removedPrice).toFixed(2)),
                                     ),
                                   );
                                   setDuration((current) =>
@@ -462,6 +480,7 @@ function EditorForm({ editor }: { editor: EditorState }) {
                         const next = data.services.find((item) => item.active);
                         if (!next) return;
                         setSelectedServiceIds((current) => [...current, next.id]);
+                        setServicePrices((current) => [...current, next.price]);
                         setPrice((current) => Number((current + next.price).toFixed(2)));
                         setDuration((current) => current + next.duration);
                       }}
@@ -474,11 +493,7 @@ function EditorForm({ editor }: { editor: EditorState }) {
                       <span>Soma dos serviços</span>
                       <strong>
                         {money(
-                          selectedServiceIds.reduce(
-                            (total, id) =>
-                              total + (data.services.find((item) => item.id === id)?.price ?? 0),
-                            0,
-                          ),
+                          servicePrices.reduce((total, value) => total + value, 0),
                         )}
                       </strong>
                     </div>
