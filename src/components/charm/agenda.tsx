@@ -2,7 +2,14 @@ import { useState, useEffect } from "react";
 import { Plus, ChevronLeft, ChevronRight, CalendarDays } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useCharm } from "@/features/charm/store";
-import { parseDay, localDay, dateLabel, minutes, statusLabels } from "@/features/charm/logic";
+import {
+  parseDay,
+  localDay,
+  dateLabel,
+  minutes,
+  statusLabels,
+  appointmentServiceNames,
+} from "@/features/charm/logic";
 import { PageHeading, Panel, AppointmentTable, Avatar } from "./shared";
 import type { Appointment } from "@/features/charm/types";
 type View = "day" | "week" | "month";
@@ -275,51 +282,98 @@ export function AgendaPage({ initialDate }: { initialDate?: string }) {
             </div>
             {view === "day" ? (
               professionals.length ? (
-                professionals.map((p) => (
-                  <div
-                    key={p.id}
-                    className="timeline-column"
-                    style={{ height: (endHour - startHour) * 80 }}
-                  >
-                    {dayAppointments
-                      .filter((a) => a.professionalId === p.id)
-                      .map((a) => (
-                        <AppointmentBlock key={a.id} appointment={a} startHour={startHour} />
-                      ))}
-                  </div>
-                ))
+                professionals.map((p) => {
+                  const appointments = dayAppointments.filter((a) => a.professionalId === p.id);
+                  const layout = layoutAppointments(appointments);
+                  return (
+                    <div
+                      key={p.id}
+                      className="timeline-column"
+                      style={{ height: (endHour - startHour) * 80 }}
+                      aria-label={`Agenda de ${p.name}`}
+                    >
+                      {Array.from({ length: endHour - startHour }, (_, index) => {
+                        const hour = startHour + index;
+                        return (
+                          <button
+                            key={hour}
+                            type="button"
+                            className="time-slot"
+                            style={{ top: index * 80 }}
+                            aria-label={`Agendar com ${p.name} às ${String(hour).padStart(2, "0")}:00`}
+                            onClick={() =>
+                              openEditor({
+                                kind: "appointment",
+                                date: day,
+                                time: `${String(hour).padStart(2, "0")}:00`,
+                                professionalId: p.id,
+                              })
+                            }
+                          />
+                        );
+                      })}
+                      {appointments.map((a) => {
+                        const position = layout.get(a.id);
+                        return (
+                          <AppointmentBlock
+                            key={a.id}
+                            appointment={a}
+                            startHour={startHour}
+                            lane={position?.lane ?? 0}
+                            lanes={position?.lanes ?? 1}
+                          />
+                        );
+                      })}
+                    </div>
+                  );
+                })
               ) : (
                 <div className="timeline-column" style={{ height: (endHour - startHour) * 80 }} />
               )
             ) : (
-              weekDays.map((d) => (
-                <div
-                  key={d}
-                  className="timeline-column"
-                  style={{ height: (endHour - startHour) * 80 }}
-                >
-                  {filtered
-                    .filter((a) => a.date === d)
-                    .map((a) => {
-                      // Stable lanes for the entire day prevent partially overlapping groups
-                      // from assigning two professionals to the same visual space.
-                      const lanes = [
-                        ...new Set(
-                          filtered.filter((b) => b.date === d).map((b) => b.professionalId),
-                        ),
-                      ].sort();
+              weekDays.map((d) => {
+                const appointments = filtered.filter((a) => a.date === d);
+                const layout = layoutAppointments(appointments);
+                return (
+                  <div
+                    key={d}
+                    className="timeline-column"
+                    style={{ height: (endHour - startHour) * 80 }}
+                  >
+                    {Array.from({ length: endHour - startHour }, (_, index) => {
+                      const hour = startHour + index;
+                      return (
+                        <button
+                          key={hour}
+                          type="button"
+                          className="time-slot"
+                          style={{ top: index * 80 }}
+                          aria-label={`Agendar em ${dateLabel(d)} às ${String(hour).padStart(2, "0")}:00`}
+                          onClick={() =>
+                            openEditor({
+                              kind: "appointment",
+                              date: d,
+                              time: `${String(hour).padStart(2, "0")}:00`,
+                            })
+                          }
+                        />
+                      );
+                    })}
+                    {appointments.map((a) => {
+                      const position = layout.get(a.id);
                       return (
                         <AppointmentBlock
                           key={a.id}
                           appointment={a}
                           startHour={startHour}
-                          lane={Math.max(0, lanes.indexOf(a.professionalId))}
-                          lanes={Math.max(1, lanes.length)}
+                          lane={position?.lane ?? 0}
+                          lanes={position?.lanes ?? 1}
                         />
                       );
                     })}
-                </div>
-              ))
+                  </div>
+                );
+              })
             )}
           </div>
         </Panel>
@@ -331,6 +385,37 @@ export function AgendaPage({ initialDate }: { initialDate?: string }) {
       </div>
     </>
   );
+}
+function layoutAppointments(appointments: Appointment[]) {
+  const positions = new Map<string, { lane: number; lanes: number }>();
+  let group: Appointment[] = [];
+  let groupEnd = -1;
+
+  const flush = () => {
+    const laneEnds: number[] = [];
+    const assigned: Array<{ appointment: Appointment; lane: number }> = [];
+    for (const appointment of group) {
+      const start = minutes(appointment.time);
+      let lane = laneEnds.findIndex((end) => end <= start);
+      if (lane < 0) lane = laneEnds.length;
+      laneEnds[lane] = start + appointment.duration;
+      assigned.push({ appointment, lane });
+    }
+    for (const item of assigned) {
+      positions.set(item.appointment.id, { lane: item.lane, lanes: laneEnds.length });
+    }
+    group = [];
+    groupEnd = -1;
+  };
+
+  for (const appointment of [...appointments].sort((a, b) => minutes(a.time) - minutes(b.time))) {
+    const start = minutes(appointment.time);
+    if (group.length && start >= groupEnd) flush();
+    group.push(appointment);
+    groupEnd = Math.max(groupEnd, start + appointment.duration);
+  }
+  if (group.length) flush();
+  return positions;
 }
 function AppointmentBlock({
   appointment: a,
@@ -345,7 +430,7 @@ function AppointmentBlock({
 }) {
   const { data, openEditor } = useCharm();
   const client = data.clients.find((c) => c.id === a.clientId);
-  const service = data.services.find((s) => s.id === a.serviceId);
+  const serviceNames = appointmentServiceNames(a, data.services);
   const professional = data.professionals.find((p) => p.id === a.professionalId);
   return (
     <Button
@@ -357,7 +442,7 @@ function AppointmentBlock({
         left: `calc(${(lane / lanes) * 100}% + 5px)`,
         width: `calc(${100 / lanes}% - 10px)`,
       }}
-      title={`${a.time} · ${client?.name} · ${service?.name} · ${statusLabels[a.status]}`}
+      title={`${a.time} · ${client?.name} · ${serviceNames} · ${statusLabels[a.status]}`}
       aria-label={`Editar atendimento de ${client?.name} às ${a.time}`}
       onClick={() => openEditor({ kind: "appointment", id: a.id })}
     >
@@ -365,7 +450,7 @@ function AppointmentBlock({
         {a.time} · {a.duration} min
       </span>
       <span className="appt-name mt-1">{client?.name}</span>
-      {a.duration >= 45 && <span className="mt-1 block truncate text-[10px]">{service?.name}</span>}
+      {a.duration >= 45 && <span className="mt-1 block truncate text-[10px]">{serviceNames}</span>}
       {a.duration >= 60 && <span className="mt-2 block text-[9px]">{statusLabels[a.status]}</span>}
     </Button>
   );
