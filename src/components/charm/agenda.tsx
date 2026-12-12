@@ -1,5 +1,14 @@
 import { useState, useEffect } from "react";
-import { Plus, ChevronLeft, ChevronRight, CalendarDays, MessageCircle, Check } from "lucide-react";
+import {
+  Plus,
+  ChevronLeft,
+  ChevronRight,
+  CalendarDays,
+  MessageCircle,
+  Check,
+  UserRoundPlus,
+  Trash2,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useCharm } from "@/features/charm/store";
 import {
@@ -15,11 +24,14 @@ import { PageHeading, Panel, AppointmentTable, Avatar } from "./shared";
 import type { Appointment } from "@/features/charm/types";
 type View = "day" | "week" | "month";
 export function AgendaPage({ initialDate }: { initialDate?: string }) {
-  const { data, today, openEditor, changeStatus } = useCharm();
+  const { data, today, openEditor, changeStatus, update } = useCharm();
   const [selected, setSelected] = useState<string | null>(null);
   const [view, setView] = useState<View>("day");
   const [professionalId, setProfessionalId] = useState("all");
   const [status, setStatus] = useState("all");
+  const [waitClient, setWaitClient] = useState("");
+  const [waitService, setWaitService] = useState("");
+  const [waitDate, setWaitDate] = useState(today);
   useEffect(() => {
     if (initialDate) setSelected(initialDate);
   }, [initialDate]);
@@ -234,6 +246,132 @@ export function AgendaPage({ initialDate }: { initialDate?: string }) {
         ) : (
           <p className="p-4 text-xs text-muted-foreground">
             Não há horários pendentes de confirmação nesta semana.
+          </p>
+        )}
+      </Panel>
+      <Panel
+        title="Lista de espera"
+        subtitle="Anote clientes que aguardam um horário e transforme uma abertura na agenda em atendimento."
+      >
+        <form
+          className="waiting-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!waitClient || !waitService || !waitDate) return;
+            update(
+              (current) => ({
+                ...current,
+                waitingList: [
+                  {
+                    id: crypto.randomUUID(),
+                    clientId: waitClient,
+                    serviceId: waitService,
+                    preferredDate: waitDate,
+                    notes: "",
+                    createdAt: today,
+                  },
+                  ...(current.waitingList ?? []),
+                ],
+              }),
+              "Cliente adicionada à lista de espera.",
+            );
+            setWaitClient("");
+          }}
+        >
+          <select
+            className="form-select"
+            aria-label="Cliente da lista de espera"
+            value={waitClient}
+            onChange={(e) => setWaitClient(e.target.value)}
+            required
+          >
+            <option value="">Selecione a cliente</option>
+            {data.clients.map((client) => (
+              <option key={client.id} value={client.id}>
+                {client.name}
+              </option>
+            ))}
+          </select>
+          <select
+            className="form-select"
+            aria-label="Serviço desejado"
+            value={waitService}
+            onChange={(e) => setWaitService(e.target.value)}
+            required
+          >
+            <option value="">Serviço desejado</option>
+            {data.services
+              .filter((service) => service.active)
+              .map((service) => (
+                <option key={service.id} value={service.id}>
+                  {service.name}
+                </option>
+              ))}
+          </select>
+          <input
+            className="form-input"
+            type="date"
+            aria-label="Data preferida"
+            value={waitDate}
+            onChange={(e) => setWaitDate(e.target.value)}
+            required
+          />
+          <Button
+            type="submit"
+            disabled={!data.clients.length || !data.services.some((service) => service.active)}
+          >
+            <UserRoundPlus /> Adicionar
+          </Button>
+        </form>
+        {(data.waitingList ?? []).length ? (
+          <div className="waiting-list">
+            {data.waitingList.map((item) => {
+              const client = data.clients.find((entry) => entry.id === item.clientId);
+              const service = data.services.find((entry) => entry.id === item.serviceId);
+              return (
+                <div className="waiting-row" key={item.id}>
+                  <div>
+                    <strong>{client?.name ?? "Cliente removida"}</strong>
+                    <span>
+                      {service?.name ?? "Serviço removido"} · prefere{" "}
+                      {dateLabel(item.preferredDate)}
+                    </span>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={!client}
+                    onClick={() => {
+                      openEditor({
+                        kind: "appointment",
+                        clientId: item.clientId,
+                        serviceId: item.serviceId,
+                        date: item.preferredDate,
+                      });
+                    }}
+                  >
+                    <CalendarDays /> Abrir agenda
+                  </Button>
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    aria-label={`Remover ${client?.name ?? "cliente"} da lista`}
+                    onClick={() =>
+                      update((current) => ({
+                        ...current,
+                        waitingList: current.waitingList.filter((entry) => entry.id !== item.id),
+                      }))
+                    }
+                  >
+                    <Trash2 />
+                  </Button>
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <p className="p-4 text-xs text-muted-foreground">
+            Ainda não há clientes aguardando horário. Cadastre uma cliente acima para começar.
           </p>
         )}
       </Panel>
