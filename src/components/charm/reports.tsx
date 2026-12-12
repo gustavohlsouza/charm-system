@@ -10,6 +10,7 @@ import {
   parseDay,
   localDay,
   dateLabel,
+  appointmentServiceIds,
 } from "@/features/charm/logic";
 import { PageHeading, Panel, StatCard, Field, EmptyState, Avatar } from "./shared";
 import { RevenueChart, RankingChart } from "./charts";
@@ -28,7 +29,9 @@ export function ReportsPage() {
     items
       .map((item) => ({
         ...item,
-        count: totals.completed.filter((a) => a[key] === item.id).length,
+        count: totals.completed.filter((a) =>
+          key === "serviceId" ? appointmentServiceIds(a).includes(item.id) : a[key] === item.id,
+        ).length,
       }))
       .filter((item) => item.count > 0)
       .sort((a, b) => b.count - a.count)
