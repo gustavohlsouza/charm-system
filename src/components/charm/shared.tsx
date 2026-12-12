@@ -10,7 +10,7 @@ import { CalendarDays, Search, ArrowUpRight, Check, X, Pencil, Inbox } from "luc
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useCharm } from "@/features/charm/store";
-import { initials, statusLabels } from "@/features/charm/logic";
+import { initials, statusLabels, appointmentServiceNames } from "@/features/charm/logic";
 import type { Appointment, Color, Status } from "@/features/charm/types";
 export function PageHeading({
   title,
@@ -262,6 +262,7 @@ export function AppointmentTable({
           {appointments.map((a) => {
             const client = data.clients.find((c) => c.id === a.clientId);
             const service = data.services.find((s) => s.id === a.serviceId);
+            const serviceNames = appointmentServiceNames(a, data.services);
             const professional = data.professionals.find((p) => p.id === a.professionalId);
             return (
               <tr key={a.id}>
@@ -280,7 +281,7 @@ export function AppointmentTable({
                       >
                         {client?.name}
                       </Button>
-                      <p className="mt-1 text-[10px] text-muted-foreground">{service?.name}</p>
+                      <p className="mt-1 text-[10px] text-muted-foreground">{serviceNames}</p>
                     </div>
                   </div>
                 </td>
