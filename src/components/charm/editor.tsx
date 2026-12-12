@@ -96,12 +96,22 @@ function EditorForm({ editor }: { editor: EditorState }) {
   const [selectedServiceIds, setSelectedServiceIds] = useState<string[]>(() =>
     appointment?.serviceIds?.length
       ? appointment.serviceIds
-      : [appointment?.serviceId ?? data.services.find((s) => s.active)?.id ?? ""],
+      : [
+          appointment?.serviceId ??
+            editor.serviceId ??
+            data.services.find((s) => s.active)?.id ??
+            "",
+        ],
   );
   const [servicePrices, setServicePrices] = useState<number[]>(() => {
     const ids = appointment?.serviceIds?.length
       ? appointment.serviceIds
-      : [appointment?.serviceId ?? data.services.find((s) => s.active)?.id ?? ""];
+      : [
+          appointment?.serviceId ??
+            editor.serviceId ??
+            data.services.find((s) => s.active)?.id ??
+            "",
+        ];
     return ids.map(
       (serviceId, index) =>
         appointment?.servicePrices?.[index] ??
@@ -1362,3 +1372,4 @@ export function ConfirmationDialog() {
     </Dialog>
   );
 }
+
