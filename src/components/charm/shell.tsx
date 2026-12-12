@@ -63,7 +63,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <Sprout className="size-7 shrink-0" />
           {(!collapsed || mobileOpen) && (
             <div>
-              <span className="brand-name">{data.salon.name.toLowerCase()}</span>
+              <span className="brand-name">charm</span>
               <p className="brand-tag">gestão com cuidado</p>
             </div>
           )}
