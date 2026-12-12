@@ -4,6 +4,7 @@ export const statusLabels: Record<Status, string> = {
   confirmado: "Confirmado",
   concluido: "Concluído",
   cancelado: "Cancelado",
+  faltou: "Não compareceu",
 };
 export const colorLabels: Record<Color, string> = {
   terracotta: "Terracota",
@@ -58,11 +59,11 @@ export const appointmentServiceNames = (
     .filter((name): name is string => Boolean(name))
     .join(" + ");
 export function conflictingAppointment(candidate: Appointment, appointments: Appointment[]) {
-  if (candidate.status === "cancelado") return undefined;
+  if (["cancelado", "faltou"].includes(candidate.status)) return undefined;
   return appointments.find(
     (other) =>
       other.id !== candidate.id &&
-      other.status !== "cancelado" &&
+      !["cancelado", "faltou"].includes(other.status) &&
       other.date === candidate.date &&
       other.professionalId === candidate.professionalId &&
       minutes(candidate.time) < minutes(other.time) + other.duration &&
