@@ -15,6 +15,7 @@ import {
   Pencil,
   Inbox,
   MessageCircle,
+  UserX,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -216,7 +217,7 @@ export function AppointmentActions({ appointment }: { appointment: Appointment }
     : "";
   return (
     <div className="flex items-center justify-end gap-0.5">
-      {reminder && !["concluido", "cancelado"].includes(appointment.status) && (
+      {reminder && !["concluido", "cancelado", "faltou"].includes(appointment.status) && (
         <a
           className="appointment-reminder-action"
           href={reminder}
@@ -250,7 +251,15 @@ export function AppointmentActions({ appointment }: { appointment: Appointment }
           <Check className="text-sage" />
         </IconButton>
       )}
-      {!["concluido", "cancelado"].includes(appointment.status) && (
+      {["pendente", "confirmado"].includes(appointment.status) && (
+        <IconButton
+          label="Marcar que não compareceu"
+          onClick={() => changeStatus(appointment.id, "faltou")}
+        >
+          <UserX className="size-3.5 text-rose" />
+        </IconButton>
+      )}
+      {!["concluido", "cancelado", "faltou"].includes(appointment.status) && (
         <IconButton
           label="Cancelar agendamento"
           onClick={() => changeStatus(appointment.id, "cancelado")}
