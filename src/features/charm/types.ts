@@ -41,6 +41,23 @@ export interface CommandHistoryEntry {
   date: string;
   description: string;
 }
+export interface CashMovement {
+  id: string;
+  type: "entrada" | "saida";
+  amount: number;
+  note: string;
+  time: string;
+  appointmentId?: string;
+}
+export interface CashSession {
+  id: string;
+  openedAt: string;
+  openingBalance: number;
+  closedAt?: string;
+  closingBalance?: number;
+  status: "aberto" | "fechado";
+  movements: CashMovement[];
+}
 export interface Appointment {
   id: string;
   clientId: string;
@@ -52,6 +69,8 @@ export interface Appointment {
   surcharge?: number;
   history?: CommandHistoryEntry[];
   stockProcessed?: boolean;
+  financialProcessed?: boolean;
+  receiptIssuedAt?: string;
   payments?: AppointmentPayment[];
   professionalId: string;
   date: string;
@@ -102,6 +121,7 @@ export interface CharmData {
   transactions: Transaction[];
   products: Product[];
   stockMovements: StockMovement[];
+  cashSessions: CashSession[];
   salon: Salon;
 }
 export type EditorKind = "appointment" | "client" | "professional" | "service" | "transaction";
