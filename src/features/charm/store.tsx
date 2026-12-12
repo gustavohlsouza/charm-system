@@ -67,7 +67,10 @@ export function CharmProvider({ children }: { children: ReactNode }) {
       return false;
     }
   };
-  const saveAppointment = (appointment: Appointment, allowConflict = false): AppointmentSaveResult => {
+  const saveAppointment = (
+    appointment: Appointment,
+    allowConflict = false,
+  ): AppointmentSaveResult => {
     const conflict = conflictingAppointment(appointment, dataRef.current.appointments);
     if (conflict && !allowConflict) {
       return {
@@ -79,12 +82,53 @@ export function CharmProvider({ children }: { children: ReactNode }) {
       };
     }
     const success = update(
-      (current) => ({
-        ...current,
-        appointments: current.appointments.some((a) => a.id === appointment.id)
-          ? current.appointments.map((a) => (a.id === appointment.id ? appointment : a))
-          : [...current.appointments, appointment],
-      }),
+      (current) => {
+        const previous = current.appointments.find((item) => item.id === appointment.id);
+        const changes: string[] = [];
+        if (!previous) changes.push("Comanda criada");
+        else {
+          if (previous.price !== appointment.price)
+            changes.push(`Total alterado para R$ ${appointment.price.toFixed(2)}`);
+          if ((previous.discount ?? 0) !== (appointment.discount ?? 0))
+            changes.push(`Desconto alterado para R$ ${(appointment.discount ?? 0).toFixed(2)}`);
+          if ((previous.surcharge ?? 0) !== (appointment.surcharge ?? 0))
+            changes.push(`Acréscimo alterado para R$ ${(appointment.surcharge ?? 0).toFixed(2)}`);
+          if (
+            JSON.stringify(previous.payments ?? []) !== JSON.stringify(appointment.payments ?? [])
+          )
+            changes.push("Formas de pagamento atualizadas");
+          if (
+            JSON.stringify(previous.products ?? []) !== JSON.stringify(appointment.products ?? [])
+          )
+            changes.push("Produtos da comanda atualizados");
+          if (
+            JSON.stringify(previous.servicePrices ?? []) !==
+            JSON.stringify(appointment.servicePrices ?? [])
+          )
+            changes.push("Preços dos serviços atualizados");
+          if (previous.status !== appointment.status)
+            changes.push(`Situação alterada para ${appointment.status}`);
+        }
+        const loggedAppointment = changes.length
+          ? {
+              ...appointment,
+              history: [
+                ...(previous?.history ?? appointment.history ?? []),
+                {
+                  id: crypto.randomUUID(),
+                  date: `${localDay()} ${new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`,
+                  description: changes.join(" · "),
+                },
+              ],
+            }
+          : appointment;
+        return {
+          ...current,
+          appointments: current.appointments.some((a) => a.id === appointment.id)
+            ? current.appointments.map((a) => (a.id === appointment.id ? loggedAppointment : a))
+            : [...current.appointments, loggedAppointment],
+        };
+      },
       allowConflict ? "Encaixe salvo no mesmo horário." : "Agendamento salvo com sucesso.",
     );
     return success ? null : { kind: "error", message: "Não foi possível salvar o agendamento." };
