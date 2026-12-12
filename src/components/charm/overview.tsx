@@ -24,6 +24,7 @@ import {
   money,
   periodTotals,
   monthRange,
+  appointmentServiceIds,
 } from "@/features/charm/logic";
 import { PageHeading, StatCard, Panel, AppointmentTable, EmptyState } from "./shared";
 import { RevenueChart } from "./charts";
@@ -54,8 +55,9 @@ export function OverviewPage() {
   const popular = data.services
     .map((service) => ({
       ...service,
-      count: data.appointments.filter((a) => a.serviceId === service.id && a.status === "concluido")
-        .length,
+      count: data.appointments.filter(
+        (a) => appointmentServiceIds(a).includes(service.id) && a.status === "concluido",
+      ).length,
     }))
     .sort((a, b) => b.count - a.count)
     .slice(0, 3);
@@ -73,9 +75,9 @@ export function OverviewPage() {
           </Button>
         }
       />
-      <div className="stat-grid">
+      <div className="stat-grid" aria-label="Resumo de hoje">
         <StatCard
-          label="Faturamento do dia"
+          label="Recebido hoje"
           value={money(daily.income)}
           icon={Wallet}
           color="sage"
@@ -87,26 +89,26 @@ export function OverviewPage() {
           }
         />
         <StatCard
-          label="Atendimentos hoje"
-          value={String(allToday.length).padStart(2, "0")}
+          label="Na agenda"
+          value={String(appointments.length).padStart(2, "0")}
           icon={CalendarDays}
           color="terracotta"
           note={
             <>
-              <span className="text-sage">{completedCount} concluídos</span>
-              <span>· {allToday.length - completedCount} na agenda</span>
+              <span className="text-sage">{completedCount} concluídos hoje</span>
+              <span>{appointments.length} horários por atender</span>
             </>
           }
         />
         <StatCard
-          label="Clientes cadastradas"
+          label="Clientes"
           value={String(data.clients.length).padStart(2, "0")}
           icon={Users}
           color="rose"
-          note="Cada uma com uma história especial"
+          note="Na sua base de atendimento"
         />
         <StatCard
-          label="Saldo do mês"
+          label="Saldo neste mês"
           value={money(monthly.balance)}
           icon={TrendingUp}
           color="gold"
@@ -119,7 +121,7 @@ export function OverviewPage() {
             title="Próximos atendimentos"
             subtitle={
               selectedDay === today
-                ? "Tudo preparado para receber bem."
+                ? "Horários pendentes e confirmados para hoje."
                 : dateLabel(selectedDay, { day: "numeric", month: "long" })
             }
             action={
