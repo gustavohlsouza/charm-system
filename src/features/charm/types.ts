@@ -55,6 +55,23 @@ export interface Transaction {
   payment: string;
   appointmentId?: string;
 }
+export interface Product {
+  id: string;
+  name: string;
+  category: string;
+  quantity: number;
+  minimum: number;
+  cost: number;
+  price: number;
+}
+export interface StockMovement {
+  id: string;
+  productId: string;
+  type: "entrada" | "saida";
+  quantity: number;
+  date: string;
+  reason: string;
+}
 export interface Salon {
   name: string;
   phone: string;
@@ -67,6 +84,8 @@ export interface CharmData {
   services: Service[];
   appointments: Appointment[];
   transactions: Transaction[];
+  products: Product[];
+  stockMovements: StockMovement[];
   salon: Salon;
 }
 export type EditorKind = "appointment" | "client" | "professional" | "service" | "transaction";
