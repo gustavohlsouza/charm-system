@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { Link, useRouterState } from "@tanstack/react-router";
+import { Link, useRouterState, useNavigate } from "@tanstack/react-router";
 import {
   LayoutDashboard,
   CalendarDays,
@@ -18,6 +18,7 @@ import {
   CircleHelp,
   Sprout,
   ArrowUpRight,
+  Search,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -28,7 +29,7 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { useCharm } from "@/features/charm/store";
-import { dateLabel } from "@/features/charm/logic";
+import { dateLabel, normalized } from "@/features/charm/logic";
 import { EntityEditor, ConfirmationDialog } from "./editor";
 const navItems = [
   { label: "Visão geral", to: "/", icon: LayoutDashboard },
@@ -43,11 +44,64 @@ const navItems = [
 ] as const;
 export function AppShell({ children }: { children: ReactNode }) {
   const { data, today } = useCharm();
+  const { openEditor } = useCharm();
+  const navigate = useNavigate();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [help, setHelp] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchFocused, setSearchFocused] = useState(false);
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const active = navItems.find((item) => item.to === pathname);
+  const q = normalized(searchQuery.trim());
+  const searchResults = q
+    ? [
+        ...data.clients
+          .filter((item) => normalized(`${item.name} ${item.phone} ${item.email}`).includes(q))
+          .slice(0, 3)
+          .map((item) => ({
+            key: `client-${item.id}`,
+            label: item.name,
+            detail: `Cliente · ${item.phone}`,
+            action: () => openEditor({ kind: "client", id: item.id }),
+          })),
+        ...data.appointments
+          .filter((item) => {
+            const client = data.clients.find((c) => c.id === item.clientId);
+            const service = data.services.find((s) => s.id === item.serviceId);
+            return normalized(
+              `${client?.name ?? ""} ${service?.name ?? ""} ${item.date} ${item.time}`,
+            ).includes(q);
+          })
+          .slice(0, 3)
+          .map((item) => ({
+            key: `appointment-${item.id}`,
+            label: data.clients.find((c) => c.id === item.clientId)?.name ?? "Agendamento",
+            detail: `Agenda · ${dateLabel(item.date)} às ${item.time}`,
+            action: () => openEditor({ kind: "appointment", id: item.id }),
+          })),
+        ...data.services
+          .filter((item) => normalized(item.name).includes(q))
+          .slice(0, 2)
+          .map((item) => ({
+            key: `service-${item.id}`,
+            label: item.name,
+            detail: "Serviço",
+            action: () => openEditor({ kind: "service", id: item.id }),
+          })),
+        ...data.products
+          .filter((item) => normalized(`${item.name} ${item.category}`).includes(q))
+          .slice(0, 2)
+          .map((item) => ({
+            key: `product-${item.id}`,
+            label: item.name,
+            detail: `Estoque · ${item.quantity} unidades`,
+            action: () => {
+              void navigate({ to: "/estoque" });
+            },
+          })),
+      ].slice(0, 7)
+    : [];
   return (
     <div className="app-shell">
       {mobileOpen && (
@@ -148,6 +202,47 @@ export function AppShell({ children }: { children: ReactNode }) {
             <ChevronRight className="hidden size-3 lg:block" />
             <span className="text-foreground">{active?.label ?? "Charm"}</span>
           </div>
+          <div className={`global-search ${searchFocused ? "focused" : ""}`}>
+            <Search className="global-search-icon" size={16} />
+            <input
+              aria-label="Buscar no Charm"
+              placeholder="Buscar clientes, agenda, serviços…"
+              value={searchQuery}
+              onFocus={() => setSearchFocused(true)}
+              onBlur={() => window.setTimeout(() => setSearchFocused(false), 150)}
+              onChange={(event) => setSearchQuery(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Escape") setSearchQuery("");
+                if (event.key === "Enter" && searchResults[0]) {
+                  searchResults[0].action();
+                  setSearchQuery("");
+                }
+              }}
+            />
+            {searchFocused && searchQuery && (
+              <div className="global-search-results">
+                {searchResults.length ? (
+                  searchResults.map((result) => (
+                    <button
+                      key={result.key}
+                      type="button"
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => {
+                        result.action();
+                        setSearchQuery("");
+                        setSearchFocused(false);
+                      }}
+                    >
+                      <strong>{result.label}</strong>
+                      <span>{result.detail}</span>
+                    </button>
+                  ))
+                ) : (
+                  <p>Nenhum resultado encontrado.</p>
+                )}
+              </div>
+            )}
+          </div>
           <div className="topbar-right">
             <span className="hidden items-center gap-2 text-[11px] text-muted-foreground sm:flex">
               <CalendarDays className="size-3.5" />
@@ -208,3 +303,4 @@ export function AppShell({ children }: { children: ReactNode }) {
     </div>
   );
 }
+
