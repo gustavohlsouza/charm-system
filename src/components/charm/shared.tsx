@@ -6,11 +6,25 @@ import {
   type ComponentType,
   type ReactElement,
 } from "react";
-import { CalendarDays, Search, ArrowUpRight, Check, X, Pencil, Inbox } from "lucide-react";
+import {
+  CalendarDays,
+  Search,
+  ArrowUpRight,
+  Check,
+  X,
+  Pencil,
+  Inbox,
+  MessageCircle,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useCharm } from "@/features/charm/store";
-import { initials, statusLabels, appointmentServiceNames } from "@/features/charm/logic";
+import {
+  initials,
+  statusLabels,
+  appointmentServiceNames,
+  appointmentReminderHref,
+} from "@/features/charm/logic";
 import type { Appointment, Color, Status } from "@/features/charm/types";
 export function PageHeading({
   title,
@@ -189,9 +203,31 @@ export function IconButton({
   );
 }
 export function AppointmentActions({ appointment }: { appointment: Appointment }) {
-  const { openEditor, changeStatus } = useCharm();
+  const { data, openEditor, changeStatus } = useCharm();
+  const client = data.clients.find((item) => item.id === appointment.clientId);
+  const reminder = client
+    ? appointmentReminderHref(
+        client.phone,
+        client.name,
+        data.salon.name,
+        appointment.date,
+        appointment.time,
+      )
+    : "";
   return (
     <div className="flex items-center justify-end gap-0.5">
+      {reminder && !["concluido", "cancelado"].includes(appointment.status) && (
+        <a
+          className="appointment-reminder-action"
+          href={reminder}
+          target="_blank"
+          rel="noreferrer"
+          title="Abrir lembrete no WhatsApp"
+          aria-label="Abrir lembrete no WhatsApp"
+        >
+          <MessageCircle className="size-4" />
+        </a>
+      )}
       <IconButton
         label="Editar agendamento"
         onClick={() => openEditor({ kind: "appointment", id: appointment.id })}
@@ -315,3 +351,4 @@ export function SmallLink({ children, onClick }: { children: ReactNode; onClick:
     </Button>
   );
 }
+
