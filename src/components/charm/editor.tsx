@@ -9,6 +9,7 @@ import {
   NotebookText,
   Info,
   Package,
+  Printer,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -80,6 +81,7 @@ function EditorForm({ editor }: { editor: EditorState }) {
   const service = data.services.find((s) => s.id === editor.id);
   const transaction = data.transactions.find((t) => t.id === editor.id);
   const [error, setError] = useState("");
+  const [printing, setPrinting] = useState(false);
   const [conflict, setConflict] = useState<{ appointment: Appointment; clientName: string } | null>(
     null,
   );
@@ -162,12 +164,6 @@ function EditorForm({ editor }: { editor: EditorState }) {
           : effectiveIntent === "confirm"
             ? "confirmado"
             : (text("status") as Status);
-      const appointmentTotalPaid = payments.reduce((sum, payment) => sum + payment.amount, 0);
-      if (status === "concluido" && appointmentTotalPaid < price) {
-        setError("Informe o valor recebido ou atualize a situação sem finalizar a comanda.");
-        setCommandTab("payment");
-        return;
-      }
       if (status === "concluido" && !appointment?.stockProcessed) {
         const unavailable = commandProducts.find(
           (line) =>
@@ -203,7 +199,10 @@ function EditorForm({ editor }: { editor: EditorState }) {
       if (status === "cancelado" && originalStatus !== "cancelado") {
         confirm({
           title: "Cancelar agendamento?",
-          description: "O atendimento ficará cancelado e será preservado no histórico.",
+          description:
+            appointment?.status === "concluido"
+              ? "A comanda será cancelada. Os produtos voltarão ao estoque e o financeiro registrará o estorno. O histórico será preservado."
+              : "O atendimento ficará cancelado e será preservado no histórico.",
           action: "Salvar e cancelar agendamento",
           destructive: true,
           onConfirm: () => {
@@ -234,6 +233,37 @@ function EditorForm({ editor }: { editor: EditorState }) {
       }
       setConflict(null);
       setPendingCommandIntent(null);
+      if (submitIntent === "receipt") {
+        const issuedAt = new Date().toISOString();
+        update(
+          (current) => ({
+            ...current,
+            appointments: current.appointments.map((item) =>
+              item.id === id
+                ? {
+                    ...item,
+                    receiptIssuedAt: issuedAt,
+                    history: [
+                      ...(item.history ?? []),
+                      {
+                        id: crypto.randomUUID(),
+                        date: `${localDay()} ${new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`,
+                        description: "Recibo impresso",
+                      },
+                    ],
+                  }
+                : item,
+            ),
+          }),
+          "Recibo preparado para impressão.",
+        );
+        setPrinting(true);
+        window.setTimeout(() => {
+          window.print();
+          setPrinting(false);
+        }, 250);
+        return;
+      }
       closeEditor();
       if (status === "concluido" && originalStatus !== "concluido")
         setTimeout(() => changeStatus(id, "concluido"), 0);
@@ -392,7 +422,7 @@ function EditorForm({ editor }: { editor: EditorState }) {
                 <Info /> Informações
               </TabsTrigger>
             </TabsList>
-            <TabsContent value="items" className="command-tab-panel">
+            <TabsContent value="items" forceMount className="command-tab-panel">
               <div className="form-grid">
                 <Field label="Cliente *" full>
                   <Input
@@ -791,7 +821,7 @@ function EditorForm({ editor }: { editor: EditorState }) {
                 </Field>
               </div>
             </TabsContent>
-            <TabsContent value="payment" className="command-tab-panel">
+            <TabsContent value="payment" forceMount className="command-tab-panel">
               <div className="command-payment-summary">
                 <div className="command-total-card total">
                   <span>Total da comanda</span>
@@ -802,7 +832,9 @@ function EditorForm({ editor }: { editor: EditorState }) {
                   <strong>{money(totalPaid)}</strong>
                 </div>
                 <div className="command-total-card due">
-                  <span>Total a cobrar</span>
+                  <span>
+                    {appointment?.status === "concluido" ? "Saldo pendente" : "Total a cobrar"}
+                  </span>
                   <strong>{money(balanceDue)}</strong>
                 </div>
                 <div className="command-total-card change">
@@ -822,7 +854,8 @@ function EditorForm({ editor }: { editor: EditorState }) {
                   />
                 </Field>
                 <p className="field-help">
-                  Ajuste o total se o valor cobrado for diferente da tabela.
+                  Ajuste o total se o valor cobrado for diferente da tabela. Pagamento parcial pode
+                  ser concluído e ficará como saldo pendente.
                 </p>
               </div>
               <div className="command-payment-list">
@@ -893,7 +926,7 @@ function EditorForm({ editor }: { editor: EditorState }) {
                 </Button>
               </div>
             </TabsContent>
-            <TabsContent value="record" className="command-tab-panel">
+            <TabsContent value="record" forceMount className="command-tab-panel">
               <div className="command-record-layout">
                 <div className="command-client-note">
                   <span className="command-eyebrow">PREFERÊNCIAS DA CLIENTE</span>
@@ -918,7 +951,7 @@ function EditorForm({ editor }: { editor: EditorState }) {
                 </Field>
               </div>
             </TabsContent>
-            <TabsContent value="information" className="command-tab-panel">
+            <TabsContent value="information" forceMount className="command-tab-panel">
               <div className="form-grid">
                 <Field label="Situação da comanda" full>
                   <select
@@ -1206,6 +1239,9 @@ function EditorForm({ editor }: { editor: EditorState }) {
               <Button type="submit" name="command-intent" value="save" variant="outline">
                 <Save /> {appointment ? "Atualizar comanda" : "Salvar comanda"}
               </Button>
+              <Button type="submit" name="command-intent" value="receipt" variant="outline">
+                <Printer /> Recibo
+              </Button>
               <Button type="submit" name="command-intent" value="confirm" variant="secondary">
                 Confirmar
               </Button>
@@ -1220,6 +1256,64 @@ function EditorForm({ editor }: { editor: EditorState }) {
           )}
         </DialogFooter>
       </form>
+      {editor.kind === "appointment" && printing && (
+        <section className="command-receipt-print" aria-label="Recibo da comanda">
+          <h1>{data.salon.name}</h1>
+          <p>{data.salon.address}</p>
+          <p>{data.salon.phone}</p>
+          <hr />
+          <h2>Comprovante de atendimento</h2>
+          <p>Cliente: {clientName || "Cliente"}</p>
+          <p>Telefone: {data.clients.find((item) => item.id === selectedClientId)?.phone ?? "—"}</p>
+          <p>
+            Data: {appointment?.date ?? today} às {appointment?.time ?? "—"}
+          </p>
+          <p>
+            Profissional:{" "}
+            {data.professionals.find((person) => person.id === selectedProfessionalId)?.name ?? "—"}
+          </p>
+          <table>
+            <thead>
+              <tr>
+                <th>Item</th>
+                <th>Qtd.</th>
+                <th>Valor</th>
+              </tr>
+            </thead>
+            <tbody>
+              {selectedServiceIds.map((serviceId, index) => (
+                <tr key={`${serviceId}-receipt-${index}`}>
+                  <td>{data.services.find((item) => item.id === serviceId)?.name ?? "Serviço"}</td>
+                  <td>1</td>
+                  <td>{money(servicePrices[index] ?? 0)}</td>
+                </tr>
+              ))}
+              {commandProducts.map((line, index) => (
+                <tr key={`${line.productId}-receipt-${index}`}>
+                  <td>
+                    {data.products.find((item) => item.id === line.productId)?.name ?? "Produto"}
+                  </td>
+                  <td>{line.quantity}</td>
+                  <td>{money(line.unitPrice * line.quantity)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {discount > 0 && <p>Desconto: − {money(discount)}</p>}
+          {surcharge > 0 && <p>Acréscimo: + {money(surcharge)}</p>}
+          <h2>Total: {money(price)}</h2>
+          {payments
+            .filter((item) => item.amount > 0)
+            .map((item, index) => (
+              <p key={index}>
+                {item.method}: {money(item.amount)}
+              </p>
+            ))}
+          <p>Saldo pendente: {money(Math.max(0, price - totalPaid))}</p>
+          <hr />
+          <p>Obrigada pela preferência!</p>
+        </section>
+      )}
     </>
   );
 }
