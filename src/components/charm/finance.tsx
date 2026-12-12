@@ -12,6 +12,11 @@ export function FinancePage() {
   const [endValue, setEnd] = useState<string | null>(null);
   const [type, setType] = useState("all");
   const [category, setCategory] = useState("all");
+  const [openingCash, setOpeningCash] = useState("0");
+  const [cashAmount, setCashAmount] = useState("");
+  const [cashNote, setCashNote] = useState("");
+  const [cashType, setCashType] = useState<"entrada" | "saida">("saida");
+  const [countedCash, setCountedCash] = useState("");
   const start = startValue ?? defaults.start;
   const end = endValue ?? defaults.end;
   const totals = periodTotals(data, start, end);
@@ -25,6 +30,98 @@ export function FinancePage() {
     )
     .sort((a, b) => b.date.localeCompare(a.date));
   const categories = [...new Set(data.transactions.map((t) => t.category))].sort();
+  const activeCash = [...(data.cashSessions ?? [])]
+    .reverse()
+    .find((session) => session.status === "aberto");
+  const expectedCash = activeCash
+    ? activeCash.openingBalance +
+      activeCash.movements.reduce(
+        (sum, item) => sum + (item.type === "entrada" ? item.amount : -item.amount),
+        0,
+      )
+    : 0;
+  const receivables = data.appointments
+    .filter((item) => item.status === "concluido")
+    .map((item) => ({
+      item,
+      paid: Math.min(
+        item.price,
+        (item.payments ?? []).reduce((sum, payment) => sum + payment.amount, 0),
+      ),
+    }))
+    .filter((row) => row.item.price - row.paid > 0);
+  const receivableTotal = receivables.reduce((sum, row) => sum + row.item.price - row.paid, 0);
+  const openCash = (event: React.FormEvent) => {
+    event.preventDefault();
+    update(
+      (current) => ({
+        ...current,
+        cashSessions: [
+          ...(current.cashSessions ?? []),
+          {
+            id: crypto.randomUUID(),
+            openedAt: new Date().toISOString(),
+            openingBalance: Math.max(0, Number(openingCash)),
+            status: "aberto",
+            movements: [],
+          },
+        ],
+      }),
+      "Caixa aberto.",
+    );
+  };
+  const addCashMovement = (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!activeCash || Number(cashAmount) <= 0 || !cashNote.trim()) return;
+    update(
+      (current) => ({
+        ...current,
+        cashSessions: current.cashSessions.map((session) =>
+          session.id === activeCash.id
+            ? {
+                ...session,
+                movements: [
+                  ...session.movements,
+                  {
+                    id: crypto.randomUUID(),
+                    type: cashType,
+                    amount: Number(cashAmount),
+                    note: cashNote.trim(),
+                    time: new Date().toLocaleTimeString("pt-BR", {
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    }),
+                  },
+                ],
+              }
+            : session,
+        ),
+      }),
+      cashType === "entrada" ? "Entrada de caixa registrada." : "Saída de caixa registrada.",
+    );
+    setCashAmount("");
+    setCashNote("");
+  };
+  const closeCash = (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!activeCash) return;
+    update(
+      (current) => ({
+        ...current,
+        cashSessions: current.cashSessions.map((session) =>
+          session.id === activeCash.id
+            ? {
+                ...session,
+                status: "fechado",
+                closedAt: new Date().toISOString(),
+                closingBalance: Math.max(0, Number(countedCash)),
+              }
+            : session,
+        ),
+      }),
+      `Caixa fechado. Diferença: ${money(Number(countedCash) - expectedCash)}.`,
+    );
+  };
   return (
     <>
       <PageHeading
@@ -37,6 +134,200 @@ export function FinancePage() {
           </Button>
         }
       />
+      <Panel
+        title="Caixa"
+        subtitle={
+          activeCash
+            ? `Aberto desde ${new Date(activeCash.openedAt).toLocaleString("pt-BR")}`
+            : "Abra o caixa para acompanhar o dinheiro recebido e as movimentações."
+        }
+      >
+        {activeCash ? (
+          <>
+            <div className="cash-session-summary">
+              <span>Saldo esperado</span>
+              <strong>{money(expectedCash)}</strong>
+              <span>Entradas e saídas de dinheiro durante o expediente</span>
+            </div>
+            <div className="cash-movements">
+              {activeCash.movements
+                .slice()
+                .reverse()
+                .slice(0, 5)
+                .map((movement) => (
+                  <div key={movement.id}>
+                    <span>
+                      {movement.time} · {movement.note}
+                    </span>
+                    <b className={movement.type === "entrada" ? "cash-match" : "cash-difference"}>
+                      {movement.type === "entrada" ? "+" : "−"} {money(movement.amount)}
+                    </b>
+                  </div>
+                ))}
+              {activeCash.movements.length === 0 && (
+                <p>Nenhuma movimentação registrada neste caixa ainda.</p>
+              )}
+            </div>
+            <form className="cash-session-actions" onSubmit={addCashMovement}>
+              <Field label="Movimento">
+                <select
+                  className="form-select"
+                  value={cashType}
+                  onChange={(event) => setCashType(event.target.value as "entrada" | "saida")}
+                >
+                  <option value="entrada">Entrada</option>
+                  <option value="saida">Saída</option>
+                </select>
+              </Field>
+              <Field label="Valor (R$)">
+                <input
+                  className="form-select"
+                  type="number"
+                  min="0.01"
+                  step="0.01"
+                  required
+                  value={cashAmount}
+                  onChange={(event) => setCashAmount(event.target.value)}
+                />
+              </Field>
+              <Field label="Descrição">
+                <input
+                  className="form-select"
+                  required
+                  value={cashNote}
+                  onChange={(event) => setCashNote(event.target.value)}
+                  placeholder="Sangria, suprimento…"
+                />
+              </Field>
+              <Button type="submit">Registrar movimento</Button>
+            </form>
+            <form className="cash-session-close" onSubmit={closeCash}>
+              <Field label="Dinheiro contado no fechamento">
+                <input
+                  className="form-select"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  required
+                  value={countedCash}
+                  onChange={(event) => setCountedCash(event.target.value)}
+                  placeholder={expectedCash.toFixed(2)}
+                />
+              </Field>
+              <Button type="submit" variant="destructive">
+                Fechar caixa
+              </Button>
+            </form>
+          </>
+        ) : (
+          <form className="cash-session-open" onSubmit={openCash}>
+            <Field label="Fundo inicial (R$)">
+              <input
+                className="form-select"
+                type="number"
+                min="0"
+                step="0.01"
+                value={openingCash}
+                onChange={(event) => setOpeningCash(event.target.value)}
+              />
+            </Field>
+            <Button type="submit">
+              <Wallet /> Abrir caixa
+            </Button>
+          </form>
+        )}
+        {(data.cashSessions ?? []).some((session) => session.status === "fechado") && (
+          <div className="cash-closures">
+            <strong>Fechamentos recentes</strong>
+            {[...(data.cashSessions ?? [])]
+              .filter((session) => session.status === "fechado")
+              .reverse()
+              .slice(0, 5)
+              .map((session) => {
+                const expected =
+                  session.openingBalance +
+                  session.movements.reduce(
+                    (sum, item) => sum + (item.type === "entrada" ? item.amount : -item.amount),
+                    0,
+                  );
+                return (
+                  <div key={session.id}>
+                    <span>
+                      {new Date(session.openedAt).toLocaleDateString("pt-BR")} · contado{" "}
+                      {money(session.closingBalance ?? 0)}
+                    </span>
+                    <span>Esperado {money(expected)}</span>
+                    <b
+                      className={
+                        Math.abs((session.closingBalance ?? 0) - expected) < 0.01
+                          ? "cash-match"
+                          : "cash-difference"
+                      }
+                    >
+                      {Math.abs((session.closingBalance ?? 0) - expected) < 0.01
+                        ? "Conferido"
+                        : `Diferença ${money((session.closingBalance ?? 0) - expected)}`}
+                    </b>
+                  </div>
+                );
+              })}
+          </div>
+        )}
+      </Panel>
+      <Panel
+        title="Valores a receber"
+        subtitle={`${receivables.length} comandas com saldo pendente`}
+      >
+        {receivables.length ? (
+          <div className="table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Cliente</th>
+                  <th>Data</th>
+                  <th>Total</th>
+                  <th>Recebido</th>
+                  <th>Em aberto</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {receivables.map(({ item, paid }) => (
+                  <tr key={item.id}>
+                    <td>
+                      {data.clients.find((client) => client.id === item.clientId)?.name ??
+                        "Cliente"}
+                    </td>
+                    <td>{dateLabel(item.date)}</td>
+                    <td>{money(item.price)}</td>
+                    <td>{money(paid)}</td>
+                    <td className="text-rose">{money(item.price - paid)}</td>
+                    <td>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => openEditor({ kind: "appointment", id: item.id })}
+                      >
+                        Abrir comanda
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <EmptyState
+            title="Nenhum saldo pendente"
+            message="Comandas finalizadas com pagamento parcial aparecerão aqui."
+          />
+        )}
+        {receivableTotal > 0 && (
+          <div className="receivable-total">
+            Total a receber <strong>{money(receivableTotal)}</strong>
+          </div>
+        )}
+      </Panel>
       <div className="filter-bar">
         <Field label="De">
           <DateInput
