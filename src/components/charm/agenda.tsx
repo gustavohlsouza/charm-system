@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Plus, ChevronLeft, ChevronRight, CalendarDays } from "lucide-react";
+import { Plus, ChevronLeft, ChevronRight, CalendarDays, MessageCircle, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useCharm } from "@/features/charm/store";
 import {
@@ -9,12 +9,13 @@ import {
   minutes,
   statusLabels,
   appointmentServiceNames,
+  appointmentReminderHref,
 } from "@/features/charm/logic";
 import { PageHeading, Panel, AppointmentTable, Avatar } from "./shared";
 import type { Appointment } from "@/features/charm/types";
 type View = "day" | "week" | "month";
 export function AgendaPage({ initialDate }: { initialDate?: string }) {
-  const { data, today, openEditor } = useCharm();
+  const { data, today, openEditor, changeStatus } = useCharm();
   const [selected, setSelected] = useState<string | null>(null);
   const [view, setView] = useState<View>("day");
   const [professionalId, setProfessionalId] = useState("all");
@@ -37,6 +38,16 @@ export function AgendaPage({ initialDate }: { initialDate?: string }) {
   const dayAppointments = filtered
     .filter((a) => a.date === day)
     .sort((a, b) => a.time.localeCompare(b.time));
+  const reminderEnd = parseDay(today);
+  reminderEnd.setDate(reminderEnd.getDate() + 7);
+  const upcomingReminders = data.appointments
+    .filter(
+      (item) =>
+        item.date >= today &&
+        item.date <= localDay(reminderEnd) &&
+        ["pendente", "confirmado"].includes(item.status),
+    )
+    .sort((a, b) => `${a.date}${a.time}`.localeCompare(`${b.date}${b.time}`));
   const move = (n: number) => {
     const date = parseDay(day);
     if (view === "month") {
@@ -164,6 +175,68 @@ export function AgendaPage({ initialDate }: { initialDate?: string }) {
           {dayAppointments.length} atendimentos no dia
         </span>
       </div>
+      <Panel
+        title="Lembretes próximos"
+        subtitle={`${upcomingReminders.length} atendimentos nos próximos 7 dias. Abra uma mensagem pronta no WhatsApp ou confirme a presença.`}
+      >
+        {upcomingReminders.length ? (
+          <div className="reminder-list">
+            {upcomingReminders.slice(0, 8).map((item) => {
+              const client = data.clients.find((c) => c.id === item.clientId);
+              const link = client
+                ? appointmentReminderHref(
+                    client.phone,
+                    client.name,
+                    data.salon.name,
+                    item.date,
+                    item.time,
+                  )
+                : "";
+              return (
+                <div className="reminder-row" key={item.id}>
+                  <div className="reminder-date">
+                    <strong>{item.time}</strong>
+                    <span>
+                      {dateLabel(item.date, { weekday: "short", day: "2-digit", month: "short" })}
+                    </span>
+                  </div>
+                  <div className="reminder-client">
+                    <strong>{client?.name ?? "Cliente"}</strong>
+                    <span>
+                      {appointmentServiceNames(item, data.services)} ·{" "}
+                      {data.professionals.find((p) => p.id === item.professionalId)?.name ??
+                        "Equipe"}
+                    </span>
+                  </div>
+                  <span className={`status status-${item.status}`}>
+                    {statusLabels[item.status]}
+                  </span>
+                  <div className="reminder-actions">
+                    {link && (
+                      <a href={link} target="_blank" rel="noreferrer" className="reminder-whatsapp">
+                        <MessageCircle /> Lembrar
+                      </a>
+                    )}
+                    {item.status === "pendente" && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => changeStatus(item.id, "confirmado")}
+                      >
+                        <Check /> Confirmar
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <p className="p-4 text-xs text-muted-foreground">
+            Não há horários pendentes de confirmação nesta semana.
+          </p>
+        )}
+      </Panel>
       {view === "month" ? (
         <Panel className="agenda-month">
           <div className="month-grid">
@@ -455,3 +528,4 @@ function AppointmentBlock({
     </Button>
   );
 }
+
