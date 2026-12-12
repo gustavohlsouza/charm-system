@@ -36,6 +36,7 @@ export interface Appointment {
   clientId: string;
   serviceId: string;
   serviceIds?: string[];
+  servicePrices?: number[];
   payments?: AppointmentPayment[];
   professionalId: string;
   date: string;
