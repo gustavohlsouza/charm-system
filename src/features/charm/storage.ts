@@ -56,6 +56,8 @@ const schema = z.object({
       surcharge: z.number().nonnegative().optional(),
       history: z.array(z.object({ id, date: z.string(), description: z.string() })).optional(),
       stockProcessed: z.boolean().optional(),
+      financialProcessed: z.boolean().optional(),
+      receiptIssuedAt: z.string().optional(),
       payments: z
         .array(z.object({ method: z.string(), amount: z.number().nonnegative() }))
         .optional(),
@@ -101,6 +103,28 @@ const schema = z.object({
         quantity: z.number().positive(),
         date: z.string(),
         reason: z.string(),
+      }),
+    )
+    .default([]),
+  cashSessions: z
+    .array(
+      z.object({
+        id,
+        openedAt: z.string(),
+        openingBalance: z.number().nonnegative(),
+        closedAt: z.string().optional(),
+        closingBalance: z.number().nonnegative().optional(),
+        status: z.enum(["aberto", "fechado"]),
+        movements: z.array(
+          z.object({
+            id,
+            type: z.enum(["entrada", "saida"]),
+            amount: z.number().positive(),
+            note: z.string(),
+            time: z.string(),
+            appointmentId: id.optional(),
+          }),
+        ),
       }),
     )
     .default([]),
