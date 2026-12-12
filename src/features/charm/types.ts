@@ -107,6 +107,23 @@ export interface StockMovement {
   date: string;
   reason: string;
 }
+export interface Supplier {
+  id: string;
+  name: string;
+  phone: string;
+  email: string;
+  notes: string;
+}
+export interface ProductPurchase {
+  id: string;
+  supplierId: string;
+  productId: string;
+  quantity: number;
+  unitCost: number;
+  total: number;
+  date: string;
+  payment: string;
+}
 export interface Salon {
   name: string;
   phone: string;
@@ -122,6 +139,8 @@ export interface CharmData {
   products: Product[];
   stockMovements: StockMovement[];
   cashSessions: CashSession[];
+  suppliers: Supplier[];
+  purchases: ProductPurchase[];
   salon: Salon;
 }
 export type EditorKind = "appointment" | "client" | "professional" | "service" | "transaction";
@@ -137,3 +156,4 @@ export type AppointmentSaveResult =
   | { kind: "conflict"; appointment: Appointment; clientName: string }
   | { kind: "error"; message: string }
   | null;
+
