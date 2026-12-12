@@ -3,7 +3,7 @@ import { toast } from "sonner";
 import { createDemo } from "./demo";
 import { completeAppointment, conflictingAppointment, localDay } from "./logic";
 import { localRepository } from "./storage";
-import type { Appointment, CharmData, EditorState, Status } from "./types";
+import type { Appointment, AppointmentSaveResult, CharmData, EditorState, Status } from "./types";
 interface Confirmation {
   title: string;
   description: string;
@@ -20,7 +20,7 @@ interface CharmContextValue {
   openEditor: (editor: EditorState) => void;
   closeEditor: () => void;
   update: (updater: (data: CharmData) => CharmData, message?: string) => boolean;
-  saveAppointment: (appointment: Appointment) => string | null;
+  saveAppointment: (appointment: Appointment, allowConflict?: boolean) => AppointmentSaveResult;
   changeStatus: (id: string, status: Status) => void;
   confirmation: Confirmation | null;
   confirm: (value: Confirmation) => void;
@@ -67,10 +67,17 @@ export function CharmProvider({ children }: { children: ReactNode }) {
       return false;
     }
   };
-  const saveAppointment = (appointment: Appointment) => {
+  const saveAppointment = (appointment: Appointment, allowConflict = false): AppointmentSaveResult => {
     const conflict = conflictingAppointment(appointment, dataRef.current.appointments);
-    if (conflict)
-      return `Esta profissional já tem um atendimento às ${conflict.time}. Escolha outro horário ou profissional.`;
+    if (conflict && !allowConflict) {
+      return {
+        kind: "conflict",
+        appointment: conflict,
+        clientName:
+          dataRef.current.clients.find((client) => client.id === conflict.clientId)?.name ??
+          "outra cliente",
+      };
+    }
     const success = update(
       (current) => ({
         ...current,
@@ -78,9 +85,9 @@ export function CharmProvider({ children }: { children: ReactNode }) {
           ? current.appointments.map((a) => (a.id === appointment.id ? appointment : a))
           : [...current.appointments, appointment],
       }),
-      "Agendamento salvo com sucesso.",
+      allowConflict ? "Encaixe salvo no mesmo horário." : "Agendamento salvo com sucesso.",
     );
-    return success ? null : "Não foi possível salvar o agendamento.";
+    return success ? null : { kind: "error", message: "Não foi possível salvar o agendamento." };
   };
   const changeStatus = (id: string, status: Status) => {
     const apply = () =>
