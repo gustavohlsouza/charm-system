@@ -20,7 +20,7 @@ import {
   DialogHeader,
 } from "@/components/ui/dialog";
 import { useCharm } from "@/features/charm/store";
-import { money, dateLabel, normalized } from "@/features/charm/logic";
+import { money, dateLabel, normalized, appointmentServiceNames } from "@/features/charm/logic";
 import {
   PageHeading,
   Panel,
@@ -219,7 +219,7 @@ export function ClientsPage() {
                               }
                             </p>
                           </td>
-                          <td>{data.services.find((s) => s.id === a.serviceId)?.name}</td>
+                          <td>{appointmentServiceNames(a, data.services)}</td>
                           <td>
                             <StatusBadge status={a.status} />
                           </td>
@@ -372,7 +372,7 @@ export function TeamPage() {
                       <span className="text-left">
                         {data.clients.find((c) => c.id === a.clientId)?.name}
                         <span className="mt-1 block text-[10px] text-muted-foreground">
-                          {data.services.find((s) => s.id === a.serviceId)?.name}
+                          {appointmentServiceNames(a, data.services)}
                         </span>
                       </span>
                       <span className="text-right text-[10px] text-muted-foreground">
