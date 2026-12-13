@@ -11,6 +11,9 @@ const schema = z.object({
       email: z.string(),
       birthday: z.string(),
       notes: z.string(),
+      allergies: z.string().optional(),
+      preferences: z.string().optional(),
+      colorFormula: z.string().optional(),
     }),
   ),
   professionals: z.array(
@@ -22,6 +25,14 @@ const schema = z.object({
       color,
       commission: z.number().min(0).max(100),
       commissionByService: z.record(z.string(), z.number().min(0).max(100)).optional(),
+      availability: z
+        .object({
+          days: z.array(z.number().int().min(0).max(6)),
+          start: z.string(),
+          end: z.string(),
+          blockedDates: z.array(z.string()),
+        })
+        .optional(),
       active: z.boolean(),
     }),
   ),
@@ -34,6 +45,15 @@ const schema = z.object({
       price: z.number().nonnegative(),
       color,
       active: z.boolean(),
+      productUsage: z
+        .array(
+          z.object({
+            productId: id,
+            quantity: z.number().positive(),
+            unitPrice: z.number().nonnegative(),
+          }),
+        )
+        .optional(),
     }),
   ),
   appointments: z.array(
@@ -57,6 +77,16 @@ const schema = z.object({
       surcharge: z.number().nonnegative().optional(),
       history: z.array(z.object({ id, date: z.string(), description: z.string() })).optional(),
       stockProcessed: z.boolean().optional(),
+      serviceUsage: z
+        .array(
+          z.object({
+            productId: id,
+            quantity: z.number().positive(),
+            unitPrice: z.number().nonnegative(),
+          }),
+        )
+        .optional(),
+      commissionAmount: z.number().nonnegative().optional(),
       financialProcessed: z.boolean().optional(),
       receiptIssuedAt: z.string().optional(),
       payments: z
@@ -185,4 +215,3 @@ export const localRepository: DataRepository = {
     localStorage.setItem("charm-data-v1", JSON.stringify(data));
   },
 };
-

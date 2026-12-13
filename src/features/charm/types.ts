@@ -8,6 +8,9 @@ export interface Client {
   email: string;
   birthday: string;
   notes: string;
+  allergies?: string;
+  preferences?: string;
+  colorFormula?: string;
 }
 export interface Professional {
   id: string;
@@ -17,6 +20,7 @@ export interface Professional {
   color: Color;
   commission: number;
   commissionByService?: Record<string, number>;
+  availability?: { days: number[]; start: string; end: string; blockedDates: string[] };
   active: boolean;
 }
 export interface Service {
@@ -27,6 +31,7 @@ export interface Service {
   price: number;
   color: Color;
   active: boolean;
+  productUsage?: CommandProductItem[];
 }
 export interface AppointmentPayment {
   method: string;
@@ -70,6 +75,8 @@ export interface Appointment {
   surcharge?: number;
   history?: CommandHistoryEntry[];
   stockProcessed?: boolean;
+  serviceUsage?: CommandProductItem[];
+  commissionAmount?: number;
   financialProcessed?: boolean;
   receiptIssuedAt?: string;
   payments?: AppointmentPayment[];
@@ -167,4 +174,3 @@ export type AppointmentSaveResult =
   | { kind: "conflict"; appointment: Appointment; clientName: string }
   | { kind: "error"; message: string }
   | null;
-

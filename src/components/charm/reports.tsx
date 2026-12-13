@@ -11,6 +11,7 @@ import {
   localDay,
   dateLabel,
   appointmentServiceIds,
+  minutes,
 } from "@/features/charm/logic";
 import { PageHeading, Panel, StatCard, Field, EmptyState, Avatar } from "./shared";
 import { RevenueChart, RankingChart } from "./charts";
@@ -58,6 +59,52 @@ export function ReportsPage() {
       .slice(0, 5);
   const services = ranking(data.services, "serviceId");
   const professionals = ranking(data.professionals, "professionalId");
+  const occupancy = data.professionals
+    .filter((item) => item.active)
+    .map((professional) => {
+      const schedule = professional.availability ?? {
+        days: [1, 2, 3, 4, 5],
+        start: "09:00",
+        end: "18:00",
+        blockedDates: [],
+      };
+      const firstDay = parseDay(start);
+      const lastDay = parseDay(end);
+      const periodDays = Math.max(
+        0,
+        Math.floor((lastDay.getTime() - firstDay.getTime()) / 86400000) + 1,
+      );
+      const fullWeeks = Math.floor(periodDays / 7);
+      const remainder = periodDays % 7;
+      let workingDays = fullWeeks * schedule.days.length;
+      for (let offset = 0; offset < remainder; offset++)
+        if (schedule.days.includes((firstDay.getDay() + offset) % 7)) workingDays++;
+      const blocked = new Set(schedule.blockedDates);
+      const blockedWorkingDays = [...blocked].filter((day) => {
+        const blockedDate = parseDay(day);
+        return (
+          blockedDate >= firstDay &&
+          blockedDate <= lastDay &&
+          schedule.days.includes(blockedDate.getDay())
+        );
+      }).length;
+      const availableMinutes =
+        Math.max(0, workingDays - blockedWorkingDays) *
+        Math.max(0, minutes(schedule.end) - minutes(schedule.start));
+      const bookedMinutes = periodAppointments
+        .filter(
+          (item) =>
+            item.professionalId === professional.id &&
+            !["cancelado", "faltou"].includes(item.status),
+        )
+        .reduce((sum, item) => sum + item.duration, 0);
+      return {
+        professional,
+        bookedMinutes,
+        availableMinutes,
+        rate: availableMinutes ? Math.min(100, (bookedMinutes / availableMinutes) * 100) : 0,
+      };
+    });
   const clients = ranking(data.clients, "clientId");
   const days = Math.floor((parseDay(end).getTime() - parseDay(start).getTime()) / 86400000) + 1;
   const buckets = Math.min(Math.max(days, 0), 14);
@@ -222,6 +269,34 @@ export function ReportsPage() {
             </p>
           </div>
         </Panel>
+        <Panel
+          title="Ocupação da equipe"
+          subtitle="Tempo agendado em relação aos horários disponíveis cadastrados."
+        >
+          <div className="grid gap-4 p-5">
+            {occupancy.map(({ professional, bookedMinutes, availableMinutes, rate }) => (
+              <div key={professional.id} className="grid gap-2">
+                <div className="flex justify-between gap-3 text-sm">
+                  <span>{professional.name}</span>
+                  <strong>{rate.toFixed(0)}%</strong>
+                </div>
+                <progress
+                  className="h-2 w-full accent-primary"
+                  max="100"
+                  value={rate}
+                  aria-label={`Ocupação de ${professional.name}`}
+                />
+                <p className="text-xs text-muted-foreground">
+                  {Math.floor(bookedMinutes / 60)}h agendadas · {Math.floor(availableMinutes / 60)}h
+                  disponíveis
+                </p>
+              </div>
+            ))}
+            {!occupancy.length && (
+              <EmptyState message="Cadastre profissionais para acompanhar a ocupação." />
+            )}
+          </div>
+        </Panel>
         <Panel title="Clientes para reconectar" subtitle="Último atendimento há 60 dias ou mais.">
           {returning.length ? (
             <div className="px-6 pb-6">
@@ -249,4 +324,3 @@ export function ReportsPage() {
     </>
   );
 }
-

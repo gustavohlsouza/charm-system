@@ -24,7 +24,14 @@ import {
 } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useCharm } from "@/features/charm/store";
-import { colorLabels, statusLabels, minutes, money } from "@/features/charm/logic";
+import {
+  colorLabels,
+  statusLabels,
+  minutes,
+  money,
+  serviceProductUsage,
+  appointmentServiceIds,
+} from "@/features/charm/logic";
 import type {
   Appointment,
   AppointmentPayment,
@@ -175,14 +182,23 @@ function EditorForm({ editor }: { editor: EditorState }) {
             ? "confirmado"
             : (text("status") as Status);
       if (status === "concluido" && !appointment?.stockProcessed) {
-        const unavailable = commandProducts.find(
-          (line) =>
-            (data.products.find((product) => product.id === line.productId)?.quantity ?? 0) <
-            line.quantity,
+        const requiredStock = [
+          ...commandProducts,
+          ...(appointment?.serviceUsage ?? serviceProductUsage(selectedServiceIds, data)),
+        ];
+        const requiredByProduct = new Map<string, number>();
+        for (const line of requiredStock)
+          requiredByProduct.set(
+            line.productId,
+            (requiredByProduct.get(line.productId) ?? 0) + line.quantity,
+          );
+        const unavailable = [...requiredByProduct].find(
+          ([productId, quantity]) =>
+            quantity > (data.products.find((product) => product.id === productId)?.quantity ?? 0),
         );
         if (unavailable) {
           setError(
-            `Estoque insuficiente para ${data.products.find((product) => product.id === unavailable.productId)?.name ?? "um produto"}. Ajuste a quantidade ou reponha o estoque.`,
+            `Estoque insuficiente para ${data.products.find((product) => product.id === unavailable[0])?.name ?? "um produto"}. Ajuste a quantidade ou reponha o estoque.`,
           );
           setCommandTab("items");
           return;
@@ -195,6 +211,12 @@ function EditorForm({ editor }: { editor: EditorState }) {
         serviceIds: selectedServiceIds,
         servicePrices,
         products: commandProducts,
+        serviceUsage:
+          appointment?.serviceUsage &&
+          JSON.stringify(appointmentServiceIds(appointment)) === JSON.stringify(selectedServiceIds)
+            ? appointment.serviceUsage
+            : serviceProductUsage(selectedServiceIds, data),
+        commissionAmount: appointment?.commissionAmount,
         discount,
         surcharge,
         payments: payments.filter((payment) => payment.amount > 0),
@@ -299,6 +321,9 @@ function EditorForm({ editor }: { editor: EditorState }) {
         email: text("email"),
         birthday: text("birthday"),
         notes: text("notes"),
+        allergies: text("allergies"),
+        preferences: text("preferences"),
+        colorFormula: text("colorFormula"),
       };
       success = update(
         (current) => ({
@@ -316,10 +341,21 @@ function EditorForm({ editor }: { editor: EditorState }) {
       }
       for (const item of data.services) {
         const value = text(`commission-service-${item.id}`);
-        if (value !== "" && (!Number.isFinite(Number(value)) || Number(value) < 0 || Number(value) > 100)) {
+        if (
+          value !== "" &&
+          (!Number.isFinite(Number(value)) || Number(value) < 0 || Number(value) > 100)
+        ) {
           setError(`A comissão de ${item.name} deve ficar entre 0% e 100%.`);
           return;
         }
+      }
+      if (
+        text("workStart") &&
+        text("workEnd") &&
+        minutes(text("workEnd")) <= minutes(text("workStart"))
+      ) {
+        setError("O fim do expediente deve ser depois do início.");
+        return;
       }
       const next: Professional = {
         id,
@@ -335,6 +371,15 @@ function EditorForm({ editor }: { editor: EditorState }) {
             .map(([serviceId, value]) => [serviceId, Number(value)]),
         ),
         active: professional?.active ?? true,
+        availability: {
+          days: [0, 1, 2, 3, 4, 5, 6].filter((day) => form.get(`workday-${day}`) === "on"),
+          start: text("workStart") || "09:00",
+          end: text("workEnd") || "18:00",
+          blockedDates: text("blockedDates")
+            .split(",")
+            .map((value) => value.trim())
+            .filter(Boolean),
+        },
       };
       success = update(
         (current) => ({
@@ -354,6 +399,10 @@ function EditorForm({ editor }: { editor: EditorState }) {
         price: number("price"),
         color,
         active: service?.active ?? true,
+        productUsage: data.products.flatMap((product) => {
+          const quantity = Number(text(`usage-${product.id}`));
+          return quantity > 0 ? [{ productId: product.id, quantity, unitPrice: 0 }] : [];
+        }),
       };
       success = update(
         (current) => ({
@@ -1067,6 +1116,31 @@ function EditorForm({ editor }: { editor: EditorState }) {
                   defaultValue={client?.notes ?? ""}
                 />
               </Field>
+              <Field label="Alergias ou sensibilidades relatadas" full>
+                <textarea
+                  className="rounded-md border p-3"
+                  name="allergies"
+                  rows={2}
+                  defaultValue={client?.allergies ?? ""}
+                />
+              </Field>
+              <Field label="Preferências de atendimento" full>
+                <textarea
+                  className="rounded-md border p-3"
+                  name="preferences"
+                  rows={2}
+                  defaultValue={client?.preferences ?? ""}
+                />
+              </Field>
+              <Field label="Fórmula / histórico técnico" full>
+                <textarea
+                  className="rounded-md border p-3"
+                  name="colorFormula"
+                  rows={3}
+                  defaultValue={client?.colorFormula ?? ""}
+                  placeholder="Produtos, tonalidade e proporção usadas"
+                />
+              </Field>
             </>
           )}
           {editor.kind === "professional" && (
@@ -1093,28 +1167,80 @@ function EditorForm({ editor }: { editor: EditorState }) {
               </Field>
               <Field label="Comissão por serviço (%)" full>
                 <p className="text-xs text-muted-foreground">
-                  Ajuste serviços com percentuais diferentes. Se deixar em branco, vale a comissão padrão.
+                  Ajuste serviços com percentuais diferentes. Se deixar em branco, vale a comissão
+                  padrão.
                 </p>
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                  {data.services.filter((item) => item.active || (professional?.commissionByService && item.id in professional.commissionByService)).map((item) => (
-                    <label key={item.id} className="flex items-center justify-between gap-3 rounded-md border p-3 text-sm">
-                      <span className="min-w-0">{item.name}</span>
-                      <span className="flex shrink-0 items-center gap-1">
-                        <Input
-                          name={`commission-service-${item.id}`}
-                          type="number"
-                          min="0"
-                          max="100"
-                          step="0.1"
-                          placeholder={String(professional?.commission ?? 30)}
-                          defaultValue={professional?.commissionByService?.[item.id] ?? ""}
-                          className="h-11 w-24 text-right"
-                        />
-                        %
-                      </span>
+                  {data.services
+                    .filter(
+                      (item) =>
+                        item.active ||
+                        (professional?.commissionByService &&
+                          item.id in professional.commissionByService),
+                    )
+                    .map((item) => (
+                      <label
+                        key={item.id}
+                        className="flex items-center justify-between gap-3 rounded-md border p-3 text-sm"
+                      >
+                        <span className="min-w-0">{item.name}</span>
+                        <span className="flex shrink-0 items-center gap-1">
+                          <Input
+                            name={`commission-service-${item.id}`}
+                            type="number"
+                            min="0"
+                            max="100"
+                            step="0.1"
+                            placeholder={String(professional?.commission ?? 30)}
+                            defaultValue={professional?.commissionByService?.[item.id] ?? ""}
+                            className="h-11 w-24 text-right"
+                          />
+                          %
+                        </span>
+                      </label>
+                    ))}
+                </div>
+              </Field>
+              <Field label="Disponibilidade semanal" full>
+                <div className="flex flex-wrap gap-3">
+                  {["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"].map((day, index) => (
+                    <label key={day} className="flex min-h-11 items-center gap-2 text-sm">
+                      <input
+                        type="checkbox"
+                        name={`workday-${index}`}
+                        defaultChecked={
+                          professional?.availability
+                            ? professional.availability.days.includes(index)
+                            : index > 0 && index < 6
+                        }
+                      />{" "}
+                      {day}
                     </label>
                   ))}
                 </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <Field label="Início">
+                    <Input
+                      name="workStart"
+                      type="time"
+                      defaultValue={professional?.availability?.start ?? "09:00"}
+                    />
+                  </Field>
+                  <Field label="Fim">
+                    <Input
+                      name="workEnd"
+                      type="time"
+                      defaultValue={professional?.availability?.end ?? "18:00"}
+                    />
+                  </Field>
+                </div>
+                <Field label="Datas de folga (separadas por vírgula)">
+                  <Input
+                    name="blockedDates"
+                    placeholder="AAAA-MM-DD, AAAA-MM-DD"
+                    defaultValue={professional?.availability?.blockedDates.join(", ") ?? ""}
+                  />
+                </Field>
               </Field>
             </>
           )}
@@ -1156,6 +1282,42 @@ function EditorForm({ editor }: { editor: EditorState }) {
                   required
                   defaultValue={service?.price ?? 0}
                 />
+              </Field>
+              <Field label="Consumo previsto por serviço" full>
+                <p className="text-xs text-muted-foreground">
+                  A quantidade configurada será baixada do estoque ao concluir a comanda.
+                </p>
+                {data.products.length ? (
+                  data.products.map((product) => (
+                    <label
+                      key={product.id}
+                      className="flex min-h-12 items-center justify-between gap-3 border-b py-2 text-sm"
+                    >
+                      <span>
+                        {product.name}{" "}
+                        <span className="text-muted-foreground">
+                          ({product.quantity} em estoque)
+                        </span>
+                      </span>
+                      <Input
+                        name={`usage-${product.id}`}
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        className="h-11 w-28 text-right"
+                        defaultValue={
+                          service?.productUsage?.find((item) => item.productId === product.id)
+                            ?.quantity ?? ""
+                        }
+                        placeholder="0"
+                      />
+                    </label>
+                  ))
+                ) : (
+                  <p className="text-xs text-muted-foreground">
+                    Cadastre produtos no estoque para configurar o consumo.
+                  </p>
+                )}
               </Field>
             </>
           )}
@@ -1410,4 +1572,3 @@ export function ConfirmationDialog() {
     </Dialog>
   );
 }
-

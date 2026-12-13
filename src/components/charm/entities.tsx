@@ -180,6 +180,26 @@ export function ClientsPage() {
               {selected.notes && (
                 <p className="rounded-md bg-muted p-3 text-xs leading-relaxed">{selected.notes}</p>
               )}
+              {(selected.allergies || selected.preferences || selected.colorFormula) && (
+                <section className="grid gap-3 rounded-md border p-4 text-sm">
+                  <h3 className="font-medium">Ficha de atendimento</h3>
+                  {selected.allergies && (
+                    <p>
+                      <strong>Sensibilidades:</strong> {selected.allergies}
+                    </p>
+                  )}
+                  {selected.preferences && (
+                    <p>
+                      <strong>Preferências:</strong> {selected.preferences}
+                    </p>
+                  )}
+                  {selected.colorFormula && (
+                    <p className="whitespace-pre-wrap">
+                      <strong>Fórmula / histórico técnico:</strong> {selected.colorFormula}
+                    </p>
+                  )}
+                </section>
+              )}
               <div className="mt-3 flex items-center justify-between">
                 <h3 className="text-sm font-medium">Histórico de atendimentos</h3>
                 <Button

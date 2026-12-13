@@ -1,4 +1,12 @@
-import type { Appointment, CharmData, Color, Service, Status, Transaction } from "./types";
+import type {
+  Appointment,
+  CharmData,
+  Color,
+  Service,
+  Status,
+  Transaction,
+  Professional,
+} from "./types";
 export const statusLabels: Record<Status, string> = {
   pendente: "Pendente",
   confirmado: "Confirmado",
@@ -58,8 +66,31 @@ export const appointmentServiceNames = (
     .map((id) => services.find((service) => service.id === id)?.name)
     .filter((name): name is string => Boolean(name))
     .join(" + ");
-export function conflictingAppointment(candidate: Appointment, appointments: Appointment[]) {
+export function conflictingAppointment(
+  candidate: Appointment,
+  appointments: Appointment[],
+  professionals?: Professional[],
+) {
   if (["cancelado", "faltou"].includes(candidate.status)) return undefined;
+  const professional = professionals?.find((item) => item.id === candidate.professionalId);
+  const original = appointments.find((item) => item.id === candidate.id);
+  const scheduleChanged =
+    !original ||
+    original.date !== candidate.date ||
+    original.time !== candidate.time ||
+    original.professionalId !== candidate.professionalId;
+  if (professional?.availability && scheduleChanged) {
+    const availability = professional.availability;
+    const weekday = parseDay(candidate.date).getDay();
+    if (
+      availability.blockedDates.includes(candidate.date) ||
+      !availability.days.includes(weekday) ||
+      minutes(candidate.time) < minutes(availability.start) ||
+      minutes(candidate.time) + candidate.duration > minutes(availability.end)
+    ) {
+      return { ...candidate, id: "outside-availability", clientId: "", time: availability.start };
+    }
+  }
   return appointments.find(
     (other) =>
       other.id !== candidate.id &&
@@ -69,6 +100,42 @@ export function conflictingAppointment(candidate: Appointment, appointments: App
       minutes(candidate.time) < minutes(other.time) + other.duration &&
       minutes(other.time) < minutes(candidate.time) + candidate.duration,
   );
+}
+export function appointmentCommission(appointment: Appointment, data: CharmData) {
+  const serviceIds = appointmentServiceIds(appointment);
+  const values =
+    appointment.servicePrices ??
+    serviceIds.map((id) => data.services.find((s) => s.id === id)?.price ?? 0);
+  const serviceGross = values.reduce((sum, value) => sum + value, 0);
+  const productGross = (appointment.products ?? []).reduce(
+    (sum, item) => sum + item.unitPrice * item.quantity,
+    0,
+  );
+  const gross = serviceGross + productGross;
+  const serviceDiscount =
+    gross > 0 ? (Math.min(appointment.discount ?? 0, gross) * serviceGross) / gross : 0;
+  const professional = data.professionals.find((p) => p.id === appointment.professionalId);
+  if (!professional) return 0;
+  if (appointment.commissionAmount !== undefined) return appointment.commissionAmount;
+  return values.reduce((sum, value, index) => {
+    const serviceId = serviceIds[index] ?? "";
+    const share = serviceGross > 0 ? value / serviceGross : 0;
+    const rate = professional.commissionByService?.[serviceId] ?? professional.commission;
+    return sum + (Math.max(0, value - serviceDiscount * share) * rate) / 100;
+  }, 0);
+}
+export function serviceProductUsage(serviceIds: string[], data: CharmData) {
+  const quantities = new Map<string, number>();
+  for (const serviceId of serviceIds) {
+    for (const item of data.services.find((service) => service.id === serviceId)?.productUsage ??
+      [])
+      quantities.set(item.productId, (quantities.get(item.productId) ?? 0) + item.quantity);
+  }
+  return [...quantities].map(([productId, quantity]) => ({
+    productId,
+    quantity,
+    unitPrice: 0,
+  }));
 }
 function commandIncomeRows(appointment: Appointment, data: CharmData): Transaction[] {
   const serviceIds = appointmentServiceIds(appointment);
@@ -138,22 +205,41 @@ export function completeAppointment(data: CharmData, id: string, createIncome: b
     .reduce((sum, item) => sum + (item.type === "entrada" ? item.amount : -item.amount), 0);
   const alreadyRecorded = Math.abs(recordedBalance) > 0.001;
   const products = appointment.products ?? [];
+  const usage =
+    appointment.serviceUsage ?? serviceProductUsage(appointmentServiceIds(appointment), data);
+  const allStockUse = [...products, ...usage];
   const stockMovements = [...(data.stockMovements ?? [])];
   const updatedProducts = appointment.stockProcessed
     ? data.products
     : data.products.map((product) => {
-        const quantitySold = products
+        const quantitySold = allStockUse
           .filter((item) => item.productId === product.id)
           .reduce((sum, item) => sum + item.quantity, 0);
         if (!quantitySold) return product;
-        stockMovements.unshift({
-          id: crypto.randomUUID(),
-          productId: product.id,
-          type: "saida",
-          quantity: quantitySold,
-          date: appointment.date,
-          reason: `Venda na comanda ${id}`,
-        });
+        const sold = products
+          .filter((item) => item.productId === product.id)
+          .reduce((sum, item) => sum + item.quantity, 0);
+        const consumed = usage
+          .filter((item) => item.productId === product.id)
+          .reduce((sum, item) => sum + item.quantity, 0);
+        if (sold)
+          stockMovements.unshift({
+            id: crypto.randomUUID(),
+            productId: product.id,
+            type: "saida",
+            quantity: sold,
+            date: appointment.date,
+            reason: `Venda na comanda ${id}`,
+          });
+        if (consumed)
+          stockMovements.unshift({
+            id: crypto.randomUUID(),
+            productId: product.id,
+            type: "saida",
+            quantity: consumed,
+            date: appointment.date,
+            reason: `Consumo do serviço na comanda ${id}`,
+          });
         return { ...product, quantity: Math.max(0, product.quantity - quantitySold) };
       });
   const incomeRows = commandIncomeRows(appointment, data);
@@ -201,6 +287,9 @@ export function completeAppointment(data: CharmData, id: string, createIncome: b
             ...item,
             status: "concluido",
             stockProcessed: true,
+            serviceUsage: usage,
+            commissionAmount:
+              appointment.commissionAmount ?? appointmentCommission(appointment, data),
             financialProcessed: createIncome || item.financialProcessed,
             history:
               item.status === "concluido"
@@ -236,6 +325,9 @@ export function reconcileAppointmentEdit(
   if (!previous || (previous.status !== "concluido" && next.status !== "concluido")) return data;
   const productsChanged =
     JSON.stringify(previous.products ?? []) !== JSON.stringify(next.products ?? []) ||
+    JSON.stringify(previous.serviceUsage ?? []) !== JSON.stringify(next.serviceUsage ?? []) ||
+    JSON.stringify(appointmentServiceIds(previous)) !==
+      JSON.stringify(appointmentServiceIds(next)) ||
     previous.status !== next.status;
   const financialChanged =
     previous.price !== next.price ||
@@ -249,10 +341,10 @@ export function reconcileAppointmentEdit(
   let stockMovements = data.stockMovements ?? [];
   const oldUnits = new Map<string, number>();
   const newUnits = new Map<string, number>();
-  for (const item of previous.products ?? [])
+  for (const item of [...(previous.products ?? []), ...(previous.serviceUsage ?? [])])
     oldUnits.set(item.productId, (oldUnits.get(item.productId) ?? 0) + item.quantity);
   if (next.status === "concluido")
-    for (const item of next.products ?? [])
+    for (const item of [...(next.products ?? []), ...(next.serviceUsage ?? [])])
       newUnits.set(item.productId, (newUnits.get(item.productId) ?? 0) + item.quantity);
   if (previous.stockProcessed && productsChanged) {
     const deltas = new Map(
@@ -398,28 +490,7 @@ export function periodTotals(data: CharmData, start: string, end: string) {
     (item) => item.status === "concluido" && item.date >= start && item.date <= end,
   );
   const commissions = completed.reduce((sum, item) => {
-    const serviceIds = appointmentServiceIds(item);
-    const serviceValues = item.servicePrices ?? serviceIds.map(
-      (id) => data.services.find((service) => service.id === id)?.price ?? 0,
-    );
-    const serviceGross = serviceValues.reduce((total, value) => total + value, 0);
-    const productsGross = (item.products ?? []).reduce(
-      (total, line) => total + line.unitPrice * line.quantity,
-      0,
-    );
-    const gross = serviceGross + productsGross;
-    const serviceDiscount =
-      gross > 0 ? (Math.min(item.discount ?? 0, gross) * serviceGross) / gross : 0;
-    const commissionable = Math.max(0, serviceGross - serviceDiscount);
-    const professional = data.professionals.find((p) => p.id === item.professionalId);
-    const commission = serviceValues.reduce((total, value, index) => {
-      const id = serviceIds[index];
-      const weight = serviceGross > 0 ? value / serviceGross : 0;
-      const netValue = Math.max(0, value - serviceDiscount * weight);
-      const rate = professional?.commissionByService?.[id ?? ""] ?? professional?.commission ?? 0;
-      return total + (netValue * rate) / 100;
-    }, 0);
-    return sum + (serviceGross > 0 ? commission : (commissionable * (professional?.commission ?? 0)) / 100);
+    return sum + appointmentCommission(item, data);
   }, 0);
   return { income, expenses, balance: income - expenses, commissions, completed };
 }
@@ -435,4 +506,3 @@ export const normalized = (value: string) =>
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase();
-

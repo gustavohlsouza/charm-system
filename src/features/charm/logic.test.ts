@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { completeAppointment, conflictingAppointment, periodTotals } from "./logic";
+import {
+  completeAppointment,
+  conflictingAppointment,
+  periodTotals,
+  serviceProductUsage,
+} from "./logic";
 import { createDemo } from "./demo";
 import type { Appointment } from "./types";
 const appointment: Appointment = {
@@ -41,10 +46,44 @@ describe("Appointment conflict prevention", () => {
   it("does not conflict with itself when editing", () => {
     expect(conflictingAppointment(appointment, [appointment])).toBeUndefined();
   });
+  it("rejects appointments outside a professional's working hours or on a blocked day", () => {
+    const professional = {
+      id: "p1",
+      name: "Equipe",
+      specialty: "Cabelo",
+      phone: "",
+      color: "sage" as const,
+      commission: 30,
+      active: true,
+      availability: {
+        days: [1, 2, 3, 4, 5],
+        start: "09:00",
+        end: "18:00",
+        blockedDates: ["2026-12-03"],
+      },
+    };
+    expect(
+      conflictingAppointment(
+        { ...appointment, date: "2026-12-02", time: "08:30" },
+        [],
+        [professional],
+      )?.id,
+    ).toBe("outside-availability");
+    expect(
+      conflictingAppointment(
+        { ...appointment, date: "2026-12-03", time: "10:00" },
+        [],
+        [professional],
+      )?.id,
+    ).toBe("outside-availability");
+  });
 });
 describe("Completed appointments and finance", () => {
   it("offers a corresponding income with the original date and price", () => {
     const data = createDemo("2026-12-02");
+    data.appointments = data.appointments.map((item) =>
+      item.id === "a4" ? { ...item, payments: [{ method: "Pix", amount: 280 }] } : item,
+    );
     const next = completeAppointment(data, "a4", true);
     expect(next.appointments.find((a) => a.id === "a4")?.status).toBe("concluido");
     expect(next.transactions.find((t) => t.appointmentId === "a4")).toMatchObject({
@@ -54,7 +93,11 @@ describe("Completed appointments and finance", () => {
     });
   });
   it("does not duplicate income when completion is repeated", () => {
-    const data = completeAppointment(completeAppointment(createDemo(), "a4", true), "a4", true);
+    const demo = createDemo();
+    demo.appointments = demo.appointments.map((item) =>
+      item.id === "a4" ? { ...item, payments: [{ method: "Pix", amount: 280 }] } : item,
+    );
+    const data = completeAppointment(completeAppointment(demo, "a4", true), "a4", true);
     expect(data.transactions.filter((t) => t.appointmentId === "a4")).toHaveLength(1);
   });
   it("allows completion without creating income", () => {
@@ -66,6 +109,63 @@ describe("Completed appointments and finance", () => {
     const data = createDemo("2026-12-02");
     const totals = periodTotals(data, "2026-12-02", "2026-12-02");
     expect(totals.commissions).toBe(150 * 0.35 + 55 * 0.4);
+  });
+  it("keeps a completed appointment's commission fixed when rates later change", () => {
+    const data = createDemo("2026-12-02");
+    const completed = completeAppointment(data, "a1", false);
+    const original = completed.appointments.find((item) => item.id === "a1")?.commissionAmount;
+    completed.professionals = completed.professionals.map((person) =>
+      person.id === "p1" ? { ...person, commission: 90 } : person,
+    );
+    expect(completed.appointments.find((item) => item.id === "a1")?.commissionAmount).toBe(
+      original,
+    );
+    expect(periodTotals(completed, "2026-12-02", "2026-12-02").commissions).toBeGreaterThan(0);
+  });
+  it("sums configured product usage across services", () => {
+    const data = createDemo();
+    data.products = [
+      {
+        id: "prod1",
+        name: "Tintura",
+        category: "Cabelo",
+        quantity: 10,
+        minimum: 1,
+        cost: 1,
+        price: 2,
+      },
+    ];
+    data.services = data.services.map((service) =>
+      service.id === "s1"
+        ? { ...service, productUsage: [{ productId: "prod1", quantity: 0.5, unitPrice: 0 }] }
+        : service,
+    );
+    expect(serviceProductUsage(["s1", "s1"], data)).toMatchObject([
+      { productId: "prod1", quantity: 1 },
+    ]);
+  });
+  it("deducts service product usage and saves the commission on completion", () => {
+    const data = createDemo("2026-12-02");
+    data.products = [
+      {
+        id: "prod1",
+        name: "Tintura",
+        category: "Cabelo",
+        quantity: 2,
+        minimum: 1,
+        cost: 1,
+        price: 2,
+      },
+    ];
+    data.services = data.services.map((service) =>
+      service.id === "s1"
+        ? { ...service, productUsage: [{ productId: "prod1", quantity: 0.5, unitPrice: 0 }] }
+        : service,
+    );
+    const completed = completeAppointment(data, "a1", false);
+    expect(completed.products[0]?.quantity).toBe(1.5);
+    expect(completed.stockMovements[0]?.reason).toContain("Consumo do serviço");
+    expect(completed.appointments.find((item) => item.id === "a1")?.commissionAmount).toBe(52.5);
   });
   it("uses a professional's service-specific commission and falls back to their default", () => {
     const data = createDemo("2026-12-02");

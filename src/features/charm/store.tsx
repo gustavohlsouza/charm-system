@@ -7,6 +7,7 @@ import {
   localDay,
   money,
   reconcileAppointmentEdit,
+  serviceProductUsage,
 } from "./logic";
 import { localRepository } from "./storage";
 import type { Appointment, AppointmentSaveResult, CharmData, EditorState, Status } from "./types";
@@ -81,10 +82,14 @@ export function CharmProvider({ children }: { children: ReactNode }) {
     if (appointment.status === "concluido") {
       const oldUnits = new Map<string, number>();
       if (previous?.stockProcessed)
-        for (const line of previous.products ?? [])
+        for (const line of [...(previous.products ?? []), ...(previous.serviceUsage ?? [])])
           oldUnits.set(line.productId, (oldUnits.get(line.productId) ?? 0) + line.quantity);
       const needed = new Map<string, number>();
-      for (const line of appointment.products ?? [])
+      for (const line of [
+        ...(appointment.products ?? []),
+        ...(appointment.serviceUsage ??
+          serviceProductUsage(appointment.serviceIds ?? [appointment.serviceId], dataRef.current)),
+      ])
         needed.set(line.productId, (needed.get(line.productId) ?? 0) + line.quantity);
       const insufficient = [...needed].find(
         ([productId, amount]) =>
@@ -98,7 +103,17 @@ export function CharmProvider({ children }: { children: ReactNode }) {
           message: `Estoque insuficiente para ${dataRef.current.products.find((item) => item.id === insufficient[0])?.name ?? "um produto"}.`,
         };
     }
-    const conflict = conflictingAppointment(appointment, dataRef.current.appointments);
+    const conflict = conflictingAppointment(
+      appointment,
+      dataRef.current.appointments,
+      dataRef.current.professionals,
+    );
+    if (conflict?.id === "outside-availability") {
+      return {
+        kind: "error",
+        message: "Este horário está fora da disponibilidade cadastrada para a profissional.",
+      };
+    }
     if (conflict && !allowConflict) {
       return {
         kind: "conflict",
@@ -233,14 +248,25 @@ export function CharmProvider({ children }: { children: ReactNode }) {
     } else if (status === "concluido") {
       const target = dataRef.current.appointments.find((item) => item.id === id);
       if (target && !target.stockProcessed) {
-        const unavailable = (target.products ?? []).find(
-          (line) =>
-            (dataRef.current.products.find((product) => product.id === line.productId)?.quantity ??
-              0) < line.quantity,
+        const requiredStock = [
+          ...(target.products ?? []),
+          ...(target.serviceUsage ??
+            serviceProductUsage(target.serviceIds ?? [target.serviceId], dataRef.current)),
+        ];
+        const requiredByProduct = new Map<string, number>();
+        for (const line of requiredStock)
+          requiredByProduct.set(
+            line.productId,
+            (requiredByProduct.get(line.productId) ?? 0) + line.quantity,
+          );
+        const unavailable = [...requiredByProduct].find(
+          ([productId, quantity]) =>
+            quantity >
+            (dataRef.current.products.find((product) => product.id === productId)?.quantity ?? 0),
         );
         if (unavailable) {
           toast.error(
-            `Estoque insuficiente para ${dataRef.current.products.find((item) => item.id === unavailable.productId)?.name ?? "um produto"}.`,
+            `Estoque insuficiente para ${dataRef.current.products.find((item) => item.id === unavailable[0])?.name ?? "um produto"}.`,
           );
           return;
         }
@@ -310,4 +336,3 @@ export function useCharm() {
   if (!context) throw new Error("CharmProvider is required");
   return context;
 }
-
