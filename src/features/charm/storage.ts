@@ -30,7 +30,12 @@ const schema = z.object({
           days: z.array(z.number().int().min(0).max(6)),
           start: z.string(),
           end: z.string(),
+          breakStart: z.string().optional(),
+          breakEnd: z.string().optional(),
           blockedDates: z.array(z.string()),
+          dateOverrides: z
+            .array(z.object({ date: z.string(), start: z.string(), end: z.string() }))
+            .optional(),
         })
         .optional(),
       active: z.boolean(),
@@ -110,6 +115,9 @@ const schema = z.object({
       date: z.string(),
       payment: z.string(),
       appointmentId: z.string().optional(),
+      professionalId: z.string().optional(),
+      commissionPeriodStart: z.string().optional(),
+      commissionPeriodEnd: z.string().optional(),
     }),
   ),
   products: z
@@ -175,6 +183,19 @@ const schema = z.object({
         total: z.number().nonnegative(),
         date: z.string(),
         payment: z.string(),
+      }),
+    )
+    .default([]),
+  commissionPayments: z
+    .array(
+      z.object({
+        id,
+        professionalId: id,
+        amount: z.number().positive(),
+        date: z.string(),
+        periodStart: z.string(),
+        periodEnd: z.string(),
+        note: z.string(),
       }),
     )
     .default([]),
