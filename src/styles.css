@@ -571,6 +571,75 @@
   font-size: 10px;
   font-weight: 400;
 }
+.waitlist-slot-list,
+.waitlist-no-slot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.waitlist-no-slot > span {
+  color: var(--muted-foreground);
+  font-size: 10px;
+}
+.commission-payout-form {
+  display: flex;
+  min-width: 190px;
+  gap: 6px;
+}
+.commission-payout-form input {
+  min-width: 92px;
+}
+.commission-table {
+  min-width: 760px;
+}
+@media print {
+  @page {
+    margin: 14mm;
+  }
+  body,
+  .app-shell,
+  .app-main {
+    display: block !important;
+    width: auto !important;
+    height: auto !important;
+    overflow: visible !important;
+    background: white !important;
+  }
+  .app-sidebar,
+  .topbar,
+  .filter-bar,
+  .page-heading .heading-action,
+  .reminder-whatsapp,
+  .commission-payout-form {
+    display: none !important;
+  }
+  .page-content {
+    padding: 0 !important;
+    overflow: visible !important;
+  }
+  .page-title {
+    font-size: 24pt !important;
+  }
+  .report-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 10px !important;
+  }
+  .panel,
+  .stat-card {
+    break-inside: avoid;
+    box-shadow: none !important;
+    border: 1px solid #d8d8d8 !important;
+  }
+  .data-table {
+    min-width: 0 !important;
+    font-size: 8pt !important;
+  }
+  .data-table th,
+  .data-table td {
+    padding: 5px !important;
+  }
+}
 @media (max-width: 700px) {
   .waiting-form {
     grid-template-columns: 1fr;
