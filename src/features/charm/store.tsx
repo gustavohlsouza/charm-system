@@ -118,7 +118,7 @@ export function CharmProvider({ children }: { children: ReactNode }) {
         { p_salon_id: membership.salon_id },
         auth.session.access_token,
       )
-      .then((workspace) => {
+      .then(async (workspace) => {
         if (salonIdRef.current !== membership.salon_id) return;
         let remoteData = parseCharmData(workspace.data);
         let remoteVersion = workspace.version;
