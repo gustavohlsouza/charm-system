@@ -5,6 +5,8 @@
 1. Abra o projeto correto no Supabase e vá para **SQL Editor**.
 2. Abra [`supabase-schema.sql`](./supabase-schema.sql), copie o arquivo inteiro e execute.
 3. Em seguida, abra [`user-permissions.sql`](./user-permissions.sql), copie o conteúdo inteiro e execute. Rode os scripts nesta ordem e confira se ambos terminaram sem erro.
+
+   Se o banco já estava configurado antes do isolamento por profissional, execute também uma vez [`migrations/20261215_professional_scope.sql`](./migrations/20261215_professional_scope.sql) no SQL Editor.
 4. Em **Authentication → Providers**, habilite e-mail/senha. Em **URL Configuration**, defina **Site URL** como o endereço de produção do Charm (seu domínio Vercel ou domínio próprio) e adicione em **Redirect URLs** os endereços permitidos, incluindo o de produção com `/login` e, para desenvolvimento, `http://localhost:5173/login`. O link de convite usa o Site URL do Supabase; não depende do domínio do Lovable que a gerência estiver usando.
 5. Crie o primeiro usuário em **Authentication → Users → Add user** (ou cadastre a conta pelo fluxo de convite que será usado depois). Esse primeiro usuário será a gerência inicial; ao entrar no app, ele cria o salão e importa os dados que já existirem neste navegador.
 6. Configure as variáveis `VITE_SUPABASE_URL` e `VITE_SUPABASE_PUBLISHABLE_KEY` copiando `.env.example` para `.env.local`. Reinicie o servidor. A chave publicável/anon pode ficar no frontend; **nunca** use `service_role` aqui.
@@ -30,11 +32,11 @@ O payload segue o formato `CharmData` já validado em `src/features/charm/storag
 
 ## Perfis e permissões
 
-Os perfis iniciais são **Gerência**, **Supervisão** e **Profissional**. A gerência tem acesso total; supervisão começa com as áreas de operação; profissional começa com agenda, serviços e visão geral. Na aba **Usuários e permissões**, a gerência pode ativar/desativar acessos individuais por área. O banco também verifica esses acessos antes de devolver ou gravar dados, então esconder um item de menu não é a única barreira.
+Os perfis iniciais são **Gerência**, **Supervisão** e **Profissional**. A gerência vê o salão inteiro; supervisão começa com as áreas de operação; profissional começa com agenda, serviços e visão geral. A conta profissional precisa estar vinculada ao cadastro correspondente de profissional em **Usuários e permissões**. A visão geral e a agenda mostram somente os agendamentos desse cadastro; o banco também limita os dados e preserva os agendamentos das demais profissionais ao salvar. Na aba **Usuários e permissões**, a gerência pode ativar/desativar acessos individuais por área.
 
 As políticas usam `auth.uid()` e não permitem que visitantes anônimos leiam ou alterem os dados. Não habilite políticas públicas para contornar o login e nunca coloque a chave `service_role` no navegador. A leitura para perfis sem acesso a clientes/equipe mascara dados pessoais e financeiros que não são necessários para a agenda.
 
-O estado atual fica em um documento JSON versionado para manter agenda, comanda, caixa e estoque consistentes. A camada de sincronização filtra as coleções que cada perfil pode ler ou gravar. Esta estrutura ainda não oferece isolamento de agenda por profissional: o acesso à agenda autorizada inclui os agendamentos do salão.
+O estado atual fica em um documento JSON versionado para manter agenda, comanda, caixa e estoque consistentes. A camada de sincronização filtra as coleções e, para perfil profissional, restringe os agendamentos ao profissional vinculado.
 
 ## Dados existentes e validação
 
