@@ -203,7 +203,9 @@ export function AppShell({ children }: { children: ReactNode }) {
                     ? "Gerência"
                     : currentMembership?.role === "supervisor"
                       ? "Supervisão"
-                      : "Profissional"}
+                      : currentMembership?.role === "receptionist"
+                        ? "Recepção"
+                        : "Profissional"}
                 </p>
               </div>
             )}
