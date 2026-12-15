@@ -22,6 +22,7 @@ type Member = {
 const options = [
   ["dashboard", "Visão geral", "Indicadores e resumo do salão"],
   ["agenda", "Agenda e comandas", "Agendar, atualizar horários e comanda"],
+  ["charge", "Cobrança de comandas", "Receber pagamentos e finalizar comandas"],
   ["clients", "Clientes", "Ficha, dados e histórico das clientes"],
   ["team", "Equipe", "Cadastro, horários e comissão da equipe"],
   ["services", "Serviços", "Catálogo, preços e consumo de materiais"],
@@ -52,6 +53,7 @@ const defaults: Record<Role, Record<string, boolean>> = {
     services: false,
     inventory: false,
     finance: false,
+    charge: true,
     reports: false,
     settings: false,
     access: false,
