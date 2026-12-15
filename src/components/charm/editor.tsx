@@ -32,6 +32,7 @@ import {
   serviceProductUsage,
   appointmentServiceIds,
   dateLabel,
+  localDay,
 } from "@/features/charm/logic";
 import type {
   Appointment,
@@ -240,7 +241,9 @@ function EditorForm({ editor }: { editor: EditorState }) {
           JSON.stringify(appointmentServiceIds(appointment)) === JSON.stringify(selectedServiceIds)
             ? appointment.serviceUsage
             : serviceProductUsage(selectedServiceIds, data),
-        commissionAmount: appointment?.commissionAmount,
+        ...(appointment?.commissionAmount === undefined
+          ? {}
+          : { commissionAmount: appointment.commissionAmount }),
         discount,
         surcharge,
         payments: payments.filter((payment) => payment.amount > 0),

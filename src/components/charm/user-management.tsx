@@ -325,7 +325,9 @@ function MemberCard({
   const [permissions, setPermissions] = useState(() =>
     permissionsFor(member.role, member.permissions),
   );
-  const [status, setStatus] = useState(member.status === "disabled" ? "disabled" : "active");
+  const [status, setStatus] = useState<"active" | "disabled">(
+    member.status === "disabled" ? "disabled" : "active",
+  );
   const changeRole = (next: Role) => {
     setRole(next);
     setPermissions(permissionsFor(next));

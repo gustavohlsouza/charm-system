@@ -309,16 +309,15 @@ export function CharmProvider({ children }: { children: ReactNode }) {
     }
     const success = update(
       (current) => {
+        const commissionBase = { ...appointment };
+        delete commissionBase.commissionAmount;
         const savedAppointment =
           previous?.status === "concluido" &&
           appointment.status === "concluido" &&
           commissionInputsChanged
             ? {
                 ...appointment,
-                commissionAmount: appointmentCommission(
-                  { ...appointment, commissionAmount: undefined },
-                  current,
-                ),
+                commissionAmount: appointmentCommission(commissionBase, current),
               }
             : appointment;
         const changes: string[] = [];

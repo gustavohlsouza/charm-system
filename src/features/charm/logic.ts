@@ -405,10 +405,10 @@ export function completeAppointment(data: CharmData, id: string, createIncome: b
             serviceUsage: usage,
             commissionAmount:
               appointment.commissionAmount ?? appointmentCommission(appointment, data),
-            financialProcessed: createIncome || item.financialProcessed,
+            financialProcessed: createIncome || item.financialProcessed === true,
             history:
               item.status === "concluido"
-                ? item.history
+                ? (item.history ?? [])
                 : [
                     ...(item.history ?? []),
                     {
@@ -586,7 +586,7 @@ export function reconcileAppointmentEdit(
       item.id === next.id
         ? {
             ...next,
-            stockProcessed: next.status === "concluido" && previous.stockProcessed,
+            stockProcessed: next.status === "concluido" && previous.stockProcessed === true,
             financialProcessed: next.status === "concluido",
           }
         : item,

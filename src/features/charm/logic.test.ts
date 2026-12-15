@@ -126,8 +126,8 @@ describe("Completed appointments and finance", () => {
       discount: 15,
       surcharge: 0,
       price: 120,
-      commissionAmount: undefined,
     };
+    delete adjusted.commissionAmount;
     expect(appointmentCommission(adjusted, data)).toBe(40);
   });
   it("subtracts partial commission payments from the selected earning period", () => {

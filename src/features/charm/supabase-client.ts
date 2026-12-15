@@ -1,6 +1,6 @@
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL?.replace(/\/$/, "");
+const supabaseUrl = import.meta.env["VITE_SUPABASE_URL"]?.replace(/\/$/, "");
 const supabaseKey =
-  import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ?? import.meta.env.VITE_SUPABASE_ANON_KEY;
+  import.meta.env["VITE_SUPABASE_PUBLISHABLE_KEY"] ?? import.meta.env["VITE_SUPABASE_ANON_KEY"];
 
 export const supabaseConfigured = Boolean(supabaseUrl && supabaseKey);
 
@@ -36,10 +36,10 @@ function responseMessage(value: unknown) {
   if (value && typeof value === "object") {
     const record = value as Record<string, unknown>;
     return String(
-      record.msg ??
-        record.message ??
-        record.error_description ??
-        record.error ??
+      record["msg"] ??
+        record["message"] ??
+        record["error_description"] ??
+        record["error"] ??
         "Erro na comunicação com o Supabase.",
     );
   }
@@ -78,16 +78,16 @@ export const charmSession = {
 };
 
 function normalizeSession(value: Record<string, unknown>): SupabaseSession {
-  const user = value.user as SupabaseUser | undefined;
-  if (!value.access_token || !value.refresh_token || !user?.id)
+  const user = value["user"] as SupabaseUser | undefined;
+  if (!value["access_token"] || !value["refresh_token"] || !user?.id)
     throw new Error("A sessão retornada pelo Supabase está incompleta.");
   return {
-    access_token: String(value.access_token),
-    refresh_token: String(value.refresh_token),
+    access_token: String(value["access_token"]),
+    refresh_token: String(value["refresh_token"]),
     expires_at: Number(
-      value.expires_at ?? Math.floor(Date.now() / 1000) + Number(value.expires_in ?? 3600),
+      value["expires_at"] ?? Math.floor(Date.now() / 1000) + Number(value["expires_in"] ?? 3600),
     ),
-    token_type: String(value.token_type ?? "bearer"),
+    token_type: String(value["token_type"] ?? "bearer"),
     user: { ...user, email: user.email ?? "" },
   };
 }
