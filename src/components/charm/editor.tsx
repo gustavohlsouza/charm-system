@@ -109,7 +109,7 @@ function findClientDayAppointments(appointments: Appointment[], selected: Appoin
 function GroupCommandForm({ appointments }: { appointments: Appointment[] }) {
   const { data, can, update, closeEditor, confirm, openEditor } = useCharm();
   const [tab, setTab] = useState("items");
-  const [newPayments, setNewPayments] = useState<AppointmentPayment[]>([]);
+  const [newPayments, setNewPayments] = useState<AppointmentPayment[]>([{ method: "Dinheiro", amount: 0 }]);
   const client = data.clients.find((item) => item.id === appointments[0]?.clientId);
   const total = appointments.reduce((sum, item) => sum + item.price, 0);
   const existingPayments = appointments.flatMap((appointment) =>
@@ -280,41 +280,105 @@ function GroupCommandForm({ appointments }: { appointments: Appointment[] }) {
             </table>
           </div>
         </TabsContent>
-        <TabsContent value="payment" className="space-y-4">
-          <div className="grid gap-2 rounded-lg bg-muted/40 p-3 sm:grid-cols-3">
-            <div><span className="text-xs text-muted-foreground">Total da comanda</span><strong className="block text-lg">{money(total)}</strong></div>
-            <div><span className="text-xs text-muted-foreground">Total pago</span><strong className="block text-lg text-blue-700">{money(totalPaid)}</strong></div>
-            <div><span className="text-xs text-muted-foreground">A cobrar</span><strong className="block text-lg text-emerald-700">{money(balanceDue)}</strong></div>
-          </div>
-          {changeDue > 0 && <p className="text-sm text-muted-foreground">Troco: {money(changeDue)}</p>}
-          <div className="space-y-2">
-            <h3 className="text-sm font-semibold">Pagamentos já informados</h3>
-            {existingPayments.length ? existingPayments.map((payment, index) => (
-              <div className="flex justify-between rounded border px-3 py-2 text-sm" key={`${payment.appointmentId}-${index}`}>
-                <span>{payment.method} · {payment.professionalName}</span><strong>{money(payment.amount)}</strong>
-              </div>
-            )) : <p className="text-sm text-muted-foreground">Nenhum pagamento informado ainda.</p>}
-          </div>
-          {can("finance") && !allCompleted && (
-            <div className="space-y-2">
-              <h3 className="text-sm font-semibold">Adicionar forma de pagamento</h3>
-              {newPayments.map((payment, index) => (
-                <div className="grid grid-cols-[minmax(0,1fr)_120px_36px] gap-2" key={index}>
-                  <select className="form-select" aria-label={`Forma de pagamento ${index + 1}`} value={payment.method}
-                    onChange={(event) => setNewPayments((items) => items.map((item, i) => i === index ? { ...item, method: event.target.value } : item))}>
-                    {paymentMethods.map((method) => <option key={method}>{method}</option>)}
-                  </select>
-                  <Input type="number" min="0" step="0.01" aria-label={`Valor do pagamento ${index + 1}`} value={payment.amount}
-                    onChange={(event) => setNewPayments((items) => items.map((item, i) => i === index ? { ...item, amount: Number(event.target.value) || 0 } : item))} />
-                  <Button size="icon" variant="ghost" aria-label="Remover pagamento" onClick={() => setNewPayments((items) => items.filter((_, i) => i !== index))}><X /></Button>
-                </div>
-              ))}
-              <Button size="sm" variant="outline" onClick={() => setNewPayments((items) => [...items, { method: "Dinheiro", amount: 0 }])}>
-                <Plus /> Adicionar forma de pagamento
-              </Button>
+        <TabsContent value="payment" className="space-y-5">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="rounded-xl border bg-background p-4 shadow-sm">
+              <span className="text-xs font-medium text-muted-foreground">Total da comanda</span>
+              <strong className="mt-1 block text-xl">{money(total)}</strong>
             </div>
-          )}
-          {!can("finance") && <p className="text-sm text-muted-foreground">Você pode consultar a comanda, mas não tem acesso para registrar pagamentos.</p>}
+            <div className="rounded-xl border bg-background p-4 shadow-sm">
+              <span className="text-xs font-medium text-muted-foreground">Já recebido</span>
+              <strong className="mt-1 block text-xl text-blue-700">{money(totalPaid)}</strong>
+            </div>
+            <div className="rounded-xl border bg-background p-4 shadow-sm">
+              <span className="text-xs font-medium text-muted-foreground">Falta receber</span>
+              <strong className="mt-1 block text-xl text-emerald-700">{money(balanceDue)}</strong>
+            </div>
+            <div className="rounded-xl border bg-background p-4 shadow-sm">
+              <span className="text-xs font-medium text-muted-foreground">Troco</span>
+              <strong className="mt-1 block text-xl text-amber-700">{money(changeDue)}</strong>
+            </div>
+          </div>
+
+          <section className="rounded-xl border bg-background p-4 shadow-sm">
+            <div className="mb-3 flex items-start gap-3">
+              <span className="rounded-lg bg-primary/10 p-2 text-primary"><CreditCard className="size-4" /></span>
+              <div>
+                <h3 className="font-semibold">Formas de pagamento</h3>
+                <p className="text-xs text-muted-foreground">Informe como a cliente está pagando esta comanda.</p>
+              </div>
+            </div>
+            {can("finance") && !allCompleted ? (
+              <div className="space-y-3">
+                {newPayments.map((payment, index) => (
+                  <div className="grid gap-2 rounded-lg bg-muted/30 p-3 sm:grid-cols-[minmax(0,1fr)_180px_40px] sm:items-end" key={index}>
+                    <label className="space-y-1 text-xs font-medium">
+                      Forma de pagamento
+                      <select
+                        className="form-select w-full"
+                        aria-label={`Forma de pagamento ${index + 1}`}
+                        value={payment.method}
+                        onChange={(event) => setNewPayments((items) => items.map((item, i) => i === index ? { ...item, method: event.target.value } : item))}
+                      >
+                        {paymentMethods.map((method) => <option key={method}>{method}</option>)}
+                      </select>
+                    </label>
+                    <label className="space-y-1 text-xs font-medium">
+                      Valor recebido (R$)
+                      <Input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        placeholder="0,00"
+                        aria-label={`Valor do pagamento ${index + 1}`}
+                        value={payment.amount || ""}
+                        onChange={(event) => setNewPayments((items) => items.map((item, i) => i === index ? { ...item, amount: Number(event.target.value.replace(",", ".")) || 0 } : item))}
+                      />
+                    </label>
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      aria-label="Remover forma de pagamento"
+                      disabled={newPayments.length === 1}
+                      onClick={() => setNewPayments((items) => items.filter((_, i) => i !== index))}
+                    >
+                      <X />
+                    </Button>
+                  </div>
+                ))}
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setNewPayments((items) => [...items, { method: "Pix", amount: 0 }])}
+                >
+                  <Plus /> Adicionar outra forma
+                </Button>
+              </div>
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                {allCompleted ? "Esta comanda já foi finalizada." : "Você pode consultar a comanda, mas não tem acesso para registrar pagamentos."}
+              </p>
+            )}
+          </section>
+
+          <section className="space-y-2">
+            <div>
+              <h3 className="text-sm font-semibold">Pagamentos já registrados</h3>
+              <p className="text-xs text-muted-foreground">Valores informados nos agendamentos que compõem esta comanda.</p>
+            </div>
+            {existingPayments.length ? (
+              <div className="divide-y rounded-xl border bg-background">
+                {existingPayments.map((payment, index) => (
+                  <div className="flex items-center justify-between gap-3 px-4 py-3 text-sm" key={`${payment.appointmentId}-${index}`}>
+                    <div><strong>{payment.method}</strong><p className="text-xs text-muted-foreground">{payment.professionalName}</p></div>
+                    <strong>{money(payment.amount)}</strong>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">Nenhum pagamento foi registrado anteriormente.</p>
+            )}
+          </section>
         </TabsContent>
       </Tabs>
       {unavailableStock && <p className="text-sm text-destructive">Estoque insuficiente para {data.products.find((item) => item.id === unavailableStock[0])?.name ?? "um produto"}.</p>}
