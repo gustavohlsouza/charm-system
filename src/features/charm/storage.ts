@@ -227,6 +227,7 @@ const schema = z.object({
     phone: z.string(),
     address: z.string(),
     tagline: z.string(),
+    serviceCatalogVersion: z.number().int().nonnegative().optional(),
   }),
 });
 export function parseCharmData(value: unknown): CharmData {
