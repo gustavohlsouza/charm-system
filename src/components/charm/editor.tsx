@@ -33,6 +33,7 @@ import {
   appointmentServiceIds,
   dateLabel,
   localDay,
+  completeAppointment,
 } from "@/features/charm/logic";
 import type {
   Appointment,
@@ -64,7 +65,15 @@ const paymentMethods = [
   "Transferência",
 ];
 export function EntityEditor() {
-  const { editor, closeEditor } = useCharm();
+  const { editor, closeEditor, data } = useCharm();
+  const selectedAppointment =
+    editor?.kind === "appointment" && editor.id
+      ? data.appointments.find((item) => item.id === editor.id)
+      : undefined;
+  const groupedAppointments =
+    selectedAppointment && !editor?.forceSingle
+      ? findSimultaneousAppointments(data.appointments, selectedAppointment)
+      : [];
   return (
     <Dialog
       open={!!editor}
@@ -77,9 +86,131 @@ export function EntityEditor() {
           editor?.kind === "appointment" ? "command-dialog" : "dialog-scroll max-w-[570px]"
         }
       >
-        {editor && <EditorForm key={`${editor.kind}-${editor.id ?? "new"}`} editor={editor} />}
+        {editor?.kind === "appointment" && groupedAppointments.length > 1 ? (
+          <GroupCommandForm appointments={groupedAppointments} />
+        ) : (
+          editor && <EditorForm key={`${editor.kind}-${editor.id ?? "new"}`} editor={editor} />
+        )}
       </DialogContent>
     </Dialog>
+  );
+}
+function findSimultaneousAppointments(appointments: Appointment[], selected: Appointment): Appointment[] {
+  const candidates = appointments.filter(
+    (item) =>
+      item.clientId === selected.clientId &&
+      item.date === selected.date &&
+      !["cancelado", "faltou"].includes(item.status),
+  );
+  const group = new Set<string>([selected.id]);
+  let changed = true;
+  while (changed) {
+    changed = false;
+    const current = candidates.filter((item) => group.has(item.id));
+    for (const candidate of candidates) {
+      if (group.has(candidate.id)) continue;
+      const start = minutes(candidate.time);
+      const end = start + candidate.duration;
+      if (current.some((item) => start < minutes(item.time) + item.duration && minutes(item.time) < end)) {
+        group.add(candidate.id);
+        changed = true;
+      }
+    }
+  }
+  const result = candidates.filter((item) => group.has(item.id)).sort((a, b) => a.time.localeCompare(b.time));
+  return new Set(result.map((item) => item.professionalId)).size > 1 ? result : [];
+}
+function GroupCommandForm({ appointments }: { appointments: Appointment[] }) {
+  const { data, can, update, closeEditor, confirm, openEditor } = useCharm();
+  const client = data.clients.find((item) => item.id === appointments[0]?.clientId);
+  const total = appointments.reduce((sum, item) => sum + item.price, 0);
+  const allCompleted = appointments.every((item) => item.status === "concluido");
+  const stockRequirements = new Map<string, number>();
+  for (const appointment of appointments) {
+    if (appointment.status === "concluido" && appointment.stockProcessed) continue;
+    const required = [
+      ...(appointment.products ?? []),
+      ...(appointment.serviceUsage ?? serviceProductUsage(appointmentServiceIds(appointment), data)),
+    ];
+    for (const item of required)
+      stockRequirements.set(item.productId, (stockRequirements.get(item.productId) ?? 0) + item.quantity);
+  }
+  const unavailableStock = [...stockRequirements].find(
+    ([productId, quantity]) => quantity > (data.products.find((item) => item.id === productId)?.quantity ?? 0),
+  );
+  const needsInventory = stockRequirements.size > 0;
+  const canFinalize = can("finance") && (!needsInventory || can("inventory"));
+  const finalize = () => {
+    if (!canFinalize || unavailableStock || allCompleted) return;
+    confirm({
+      title: "Finalizar comanda conjunta?",
+      description: `Serão finalizados ${appointments.length} atendimentos de ${client?.name ?? "esta cliente"}, totalizando ${money(total)}. Os pagamentos informados em cada atendimento serão lançados e o estoque será atualizado.`,
+      action: "Finalizar todos",
+      onConfirm: () => {
+        update(
+          (current) => appointments.reduce(
+            (next, appointment) =>
+              appointment.status === "concluido" ? next : completeAppointment(next, appointment.id, true),
+            current,
+          ),
+          "Todos os atendimentos da comanda foram finalizados.",
+        );
+        closeEditor();
+      },
+    });
+  };
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>Comanda conjunta · {client?.name ?? "Cliente"}</DialogTitle>
+        <DialogDescription>Atendimentos simultâneos da mesma cliente com profissionais diferentes.</DialogDescription>
+      </DialogHeader>
+      <div className="space-y-3 py-3">
+        {appointments.map((appointment) => {
+          const professional = data.professionals.find((item) => item.id === appointment.professionalId);
+          const serviceIds = appointmentServiceIds(appointment);
+          const services = serviceIds.map((serviceId, index) => ({
+            name: data.services.find((item) => item.id === serviceId)?.name ?? "Serviço",
+            price: appointment.servicePrices?.[index] ?? data.services.find((item) => item.id === serviceId)?.price ?? 0,
+          }));
+          const serviceTotal = services.reduce((sum, item) => sum + item.price, 0);
+          const productTotal = (appointment.products ?? []).reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
+          const adjustment = appointment.price - serviceTotal - productTotal;
+          return (
+            <div className="rounded-lg border p-3" key={appointment.id}>
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <strong>{appointment.time} · {professional?.name ?? "Profissional"}</strong>
+                  <p className="text-xs text-muted-foreground">{services.map((item) => item.name).join(" + ") || "Atendimento"}{appointment.products?.length ? " · Produtos" : ""}</p>
+                </div>
+                <span className={`status status-${appointment.status}`}>{statusLabels[appointment.status]}</span>
+              </div>
+              <div className="mt-2 space-y-1 border-t pt-2 text-sm">
+                {services.map((item, index) => (
+                  <div className="flex justify-between gap-3" key={`${item.name}-${index}`}><span>{item.name}</span><span>{money(item.price)}</span></div>
+                ))}
+                {(appointment.products ?? []).map((item, index) => (
+                  <div className="flex justify-between gap-3" key={`${item.productId}-${index}`}><span>{data.products.find((product) => product.id === item.productId)?.name ?? "Produto"} × {item.quantity}</span><span>{money(item.unitPrice * item.quantity)}</span></div>
+                ))}
+                {Math.abs(adjustment) > 0.005 && <div className="flex justify-between gap-3 text-muted-foreground"><span>Ajustes, descontos ou acréscimos</span><span>{money(adjustment)}</span></div>}
+                <div className="flex justify-between border-t pt-1 font-semibold"><span>Total do atendimento</span><span>{money(appointment.price)}</span></div>
+              </div>
+              <Button className="mt-2" size="sm" variant="outline" onClick={() => openEditor({ kind: "appointment", id: appointment.id, forceSingle: true })}>
+                Abrir comanda individual
+              </Button>
+            </div>
+          );
+        })}
+        <div className="flex justify-between rounded-lg bg-muted/50 p-3 text-base font-semibold"><span>Total geral da comanda</span><span>{money(total)}</span></div>
+        {unavailableStock && <p className="text-sm text-destructive">Estoque insuficiente para {data.products.find((item) => item.id === unavailableStock[0])?.name ?? "um produto"}.</p>}
+        {!canFinalize && !allCompleted && <p className="text-sm text-muted-foreground">Para finalizar todos os atendimentos, é necessário ter acesso ao financeiro{needsInventory ? " e ao estoque" : ""}.</p>}
+        {allCompleted && <p className="text-sm text-muted-foreground">Todos os atendimentos já foram finalizados.</p>}
+      </div>
+      <DialogFooter className="flex-wrap">
+        <Button variant="outline" onClick={closeEditor}>Fechar</Button>
+        <Button onClick={finalize} disabled={!canFinalize || Boolean(unavailableStock) || allCompleted}><Check /> Finalizar todos</Button>
+      </DialogFooter>
+    </>
   );
 }
 function EditorForm({ editor }: { editor: EditorState }) {
