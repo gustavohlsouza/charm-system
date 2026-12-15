@@ -165,6 +165,7 @@ export interface Salon {
   phone: string;
   address: string;
   tagline: string;
+  serviceCatalogVersion?: number;
 }
 export interface CharmData {
   clients: Client[];
