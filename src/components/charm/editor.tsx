@@ -31,6 +31,7 @@ import {
   money,
   serviceProductUsage,
   appointmentServiceIds,
+  dateLabel,
 } from "@/features/charm/logic";
 import type {
   Appointment,
@@ -88,6 +89,10 @@ function EditorForm({ editor }: { editor: EditorState }) {
   const service = data.services.find((s) => s.id === editor.id);
   const transaction = data.transactions.find((t) => t.id === editor.id);
   const [error, setError] = useState("");
+  const [blockedDates, setBlockedDates] = useState<string[]>(
+    professional?.availability?.blockedDates ?? [],
+  );
+  const [newBlockedDate, setNewBlockedDate] = useState("");
   const [printing, setPrinting] = useState(false);
   const [conflict, setConflict] = useState<{ appointment: Appointment; clientName: string } | null>(
     null,
@@ -375,10 +380,7 @@ function EditorForm({ editor }: { editor: EditorState }) {
           days: [0, 1, 2, 3, 4, 5, 6].filter((day) => form.get(`workday-${day}`) === "on"),
           start: text("workStart") || "09:00",
           end: text("workEnd") || "18:00",
-          blockedDates: text("blockedDates")
-            .split(",")
-            .map((value) => value.trim())
-            .filter(Boolean),
+          blockedDates,
         },
       };
       success = update(
@@ -1234,12 +1236,55 @@ function EditorForm({ editor }: { editor: EditorState }) {
                     />
                   </Field>
                 </div>
-                <Field label="Datas de folga (separadas por vírgula)">
-                  <Input
-                    name="blockedDates"
-                    placeholder="AAAA-MM-DD, AAAA-MM-DD"
-                    defaultValue={professional?.availability?.blockedDates.join(", ") ?? ""}
-                  />
+                <Field label="Folgas e dias bloqueados">
+                  <input type="hidden" name="blockedDates" value={blockedDates.join(",")} />
+                  <div className="flex flex-wrap gap-2">
+                    <Input
+                      type="date"
+                      aria-label="Selecionar dia de folga"
+                      value={newBlockedDate}
+                      onChange={(event) => setNewBlockedDate(event.target.value)}
+                      className="min-w-[170px] flex-1"
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={!newBlockedDate || blockedDates.includes(newBlockedDate)}
+                      onClick={() => {
+                        if (!newBlockedDate || blockedDates.includes(newBlockedDate)) return;
+                        setBlockedDates((current) => [...current, newBlockedDate].sort());
+                        setNewBlockedDate("");
+                      }}
+                    >
+                      <Plus /> Adicionar folga
+                    </Button>
+                  </div>
+                  {blockedDates.length ? (
+                    <ul className="blocked-date-list" aria-label="Dias bloqueados">
+                      {blockedDates.map((date) => (
+                        <li key={date}>
+                          <span>
+                            {dateLabel(date, { day: "2-digit", month: "short", year: "numeric" })}
+                          </span>
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            aria-label={`Remover folga de ${dateLabel(date)}`}
+                            onClick={() =>
+                              setBlockedDates((current) => current.filter((item) => item !== date))
+                            }
+                          >
+                            <X />
+                          </Button>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="text-xs text-muted-foreground">
+                      Nenhuma folga cadastrada. Os dias da semana selecionados seguem disponíveis.
+                    </p>
+                  )}
                 </Field>
               </Field>
             </>
