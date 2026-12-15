@@ -24,6 +24,7 @@ import {
 } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useCharm } from "@/features/charm/store";
+import { useAuth } from "@/features/charm/auth-context";
 import {
   colorLabels,
   statusLabels,
@@ -108,6 +109,9 @@ function findClientDayAppointments(appointments: Appointment[], selected: Appoin
 }
 function GroupCommandForm({ appointments }: { appointments: Appointment[] }) {
   const { data, can, update, closeEditor, confirm, openEditor } = useCharm();
+  const { currentMembership } = useAuth();
+  const canCharge = can("finance") ||
+    (currentMembership?.role === "receptionist" && can("charge"));
   const [tab, setTab] = useState("items");
   const [newPayments, setNewPayments] = useState<AppointmentPayment[]>([{ method: "Dinheiro", amount: 0 }]);
   const client = data.clients.find((item) => item.id === appointments[0]?.clientId);
@@ -140,7 +144,8 @@ function GroupCommandForm({ appointments }: { appointments: Appointment[] }) {
     ([productId, quantity]) => quantity > (data.products.find((item) => item.id === productId)?.quantity ?? 0),
   );
   const needsInventory = stockRequirements.size > 0;
-  const canFinalize = can("finance") && (!needsInventory || can("inventory"));
+  const canFinalize =
+    canCharge && (!needsInventory || can("inventory") || (currentMembership?.role === "receptionist" && can("charge")));
 
   const paymentsForWorkspace = (current: typeof data) => {
     const pending = appointments
@@ -185,7 +190,7 @@ function GroupCommandForm({ appointments }: { appointments: Appointment[] }) {
   };
 
   const savePayments = () => {
-    if (!can("finance")) return;
+    if (!canCharge) return;
     update(paymentsForWorkspace, "Pagamentos da comanda atualizados.");
     setNewPayments([]);
     closeEditor();
@@ -308,7 +313,7 @@ function GroupCommandForm({ appointments }: { appointments: Appointment[] }) {
                 <p className="text-xs text-muted-foreground">Informe como a cliente está pagando esta comanda.</p>
               </div>
             </div>
-            {can("finance") && !allCompleted ? (
+            {canCharge && !allCompleted ? (
               <div className="space-y-3">
                 {newPayments.map((payment, index) => (
                   <div className="grid gap-2 rounded-lg bg-muted/30 p-3 sm:grid-cols-[minmax(0,1fr)_180px_40px] sm:items-end" key={index}>
@@ -386,7 +391,7 @@ function GroupCommandForm({ appointments }: { appointments: Appointment[] }) {
       {allCompleted && <p className="text-sm text-muted-foreground">Todos os atendimentos já foram finalizados.</p>}
       <DialogFooter className="flex-wrap">
         <Button variant="outline" onClick={closeEditor}>Fechar</Button>
-        {tab === "payment" && can("finance") && newPayments.some((item) => item.amount > 0) && (
+        {tab === "payment" && canCharge && newPayments.some((item) => item.amount > 0) && (
           <Button variant="secondary" onClick={savePayments}>Confirmar pagamentos</Button>
         )}
         <Button onClick={finalize} disabled={!canFinalize || Boolean(unavailableStock) || allCompleted}><Check /> Finalizar todos</Button>
