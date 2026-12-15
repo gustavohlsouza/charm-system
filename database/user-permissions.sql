@@ -55,7 +55,7 @@ as $$
   select case when jsonb_typeof(p_permissions) is distinct from 'object' then false
     else (p_permissions - array[
         'dashboard', 'agenda', 'clients', 'team', 'services', 'inventory',
-        'finance', 'reports', 'settings', 'access'
+        'finance', 'charge', 'reports', 'settings', 'access'
       ]) = '{}'::jsonb
       and not exists (
         select 1 from jsonb_each(p_permissions) as item
@@ -82,7 +82,7 @@ as $$
     (case member.role
       when 'manager' then '{"dashboard":true,"agenda":true,"clients":true,"team":true,"services":true,"inventory":true,"finance":true,"reports":true,"settings":true,"access":true}'::jsonb
       when 'supervisor' then '{"dashboard":true,"agenda":true,"clients":true,"team":true,"services":true,"inventory":true,"finance":true,"reports":true,"settings":false,"access":false}'::jsonb
-      when 'receptionist' then '{"dashboard":true,"agenda":true,"clients":true,"team":false,"services":false,"inventory":false,"finance":false,"reports":false,"settings":false,"access":false}'::jsonb
+      when 'receptionist' then '{"dashboard":true,"agenda":true,"clients":true,"team":false,"services":false,"inventory":false,"finance":false,"charge":true,"reports":false,"settings":false,"access":false}'::jsonb
       else '{"dashboard":true,"agenda":true,"clients":false,"team":false,"services":true,"inventory":false,"finance":false,"reports":false,"settings":false,"access":false}'::jsonb
     end) || member.permissions
   from public.salon_members as member
@@ -244,6 +244,7 @@ begin
       else '[]'::jsonb end,
     'services', case
       when coalesce((v_permissions ->> 'services')::boolean, false) then v_data -> 'services'
+      when coalesce((v_permissions ->> 'charge')::boolean, false) then v_data -> 'services'
       when coalesce((v_permissions ->> 'agenda')::boolean, false)
         or coalesce((v_permissions ->> 'reports')::boolean, false) then (
           select coalesce(jsonb_agg(entry.value - 'productUsage'), '[]'::jsonb)
@@ -271,13 +272,32 @@ begin
       when coalesce((v_permissions ->> 'finance')::boolean, false)
         or coalesce((v_permissions ->> 'reports')::boolean, false) then v_data -> 'transactions'
       else '[]'::jsonb end,
-    'products', case when coalesce((v_permissions ->> 'inventory')::boolean, false)
-      or coalesce((v_permissions ->> 'reports')::boolean, false) then v_data -> 'products' else '[]'::jsonb end,
-    'stockMovements', case when coalesce((v_permissions ->> 'inventory')::boolean, false)
-      then v_data -> 'stockMovements' else '[]'::jsonb end,
-    'cashSessions', case when v_role <> 'professional'
-      and coalesce((v_permissions ->> 'finance')::boolean, false)
-      then v_data -> 'cashSessions' else '[]'::jsonb end,
+    'products', case
+      when coalesce((v_permissions ->> 'inventory')::boolean, false)
+        or coalesce((v_permissions ->> 'reports')::boolean, false) then v_data -> 'products'
+      when v_role = 'receptionist' and coalesce((v_permissions ->> 'charge')::boolean, false) then (
+        select coalesce(jsonb_agg(entry.value || jsonb_build_object('cost', 0, 'price', 0)), '[]'::jsonb)
+        from jsonb_array_elements(v_data -> 'products') as entry(value)
+      )
+      else '[]'::jsonb end,
+    'stockMovements', case
+      when coalesce((v_permissions ->> 'inventory')::boolean, false) then v_data -> 'stockMovements'
+      when v_role = 'receptionist' and coalesce((v_permissions ->> 'charge')::boolean, false) then (
+        select coalesce(jsonb_agg(entry.value), '[]'::jsonb)
+        from jsonb_array_elements(v_data -> 'stockMovements') as entry(value)
+        where entry.value ->> 'type' = 'saida'
+          and (entry.value ->> 'reason') like '%comanda%'
+      )
+      else '[]'::jsonb end,
+    'cashSessions', case
+      when v_role <> 'professional' and coalesce((v_permissions ->> 'finance')::boolean, false)
+        then v_data -> 'cashSessions'
+      when v_role = 'receptionist' and coalesce((v_permissions ->> 'charge')::boolean, false) then (
+        select coalesce(jsonb_agg(entry.value), '[]'::jsonb)
+        from jsonb_array_elements(v_data -> 'cashSessions') as entry(value)
+        where entry.value ->> 'status' = 'aberto'
+      )
+      else '[]'::jsonb end,
     'suppliers', case when coalesce((v_permissions ->> 'inventory')::boolean, false)
       then v_data -> 'suppliers' else '[]'::jsonb end,
     'purchases', case when coalesce((v_permissions ->> 'inventory')::boolean, false)
@@ -376,10 +396,10 @@ begin
         )
       end,
       'transactions', case
-        when not coalesce((v_permissions ->> 'finance')::boolean, false) then v_current -> 'transactions'
-        when v_role <> 'professional' then p_payload -> 'transactions'
-        when v_professional_id is null then v_current -> 'transactions'
-        else (
+        when coalesce((v_permissions ->> 'finance')::boolean, false) and v_role <> 'professional'
+          then p_payload -> 'transactions'
+        when coalesce((v_permissions ->> 'finance')::boolean, false)
+          and v_role = 'professional' and v_professional_id is not null then (
           select coalesce(jsonb_agg(item.value), '[]'::jsonb)
           from (
             select entry.value from jsonb_array_elements(v_current -> 'transactions') as entry(value)
@@ -389,10 +409,96 @@ begin
             where entry.value ->> 'professionalId' = v_professional_id
           ) as item
         )
+        when v_role = 'receptionist' and coalesce((v_permissions ->> 'charge')::boolean, false) then (
+          select coalesce(jsonb_agg(item.value), '[]'::jsonb)
+          from (
+            select entry.value from jsonb_array_elements(v_current -> 'transactions') as entry(value)
+            union all
+            select entry.value from jsonb_array_elements(p_payload -> 'transactions') as entry(value)
+            where entry.value ->> 'type' = 'entrada'
+              and nullif(entry.value ->> 'appointmentId', '') is not null
+              and not exists (
+                select 1 from jsonb_array_elements(v_current -> 'transactions') as existing(value)
+                where existing.value ->> 'id' = entry.value ->> 'id'
+              )
+          ) as item
+        )
+        else v_current -> 'transactions'
       end,
-      'products', case when coalesce((v_permissions ->> 'inventory')::boolean, false) then p_payload -> 'products' else v_current -> 'products' end,
-      'stockMovements', case when coalesce((v_permissions ->> 'inventory')::boolean, false) then p_payload -> 'stockMovements' else v_current -> 'stockMovements' end,
-      'cashSessions', case when v_role = 'professional' or not coalesce((v_permissions ->> 'finance')::boolean, false) then v_current -> 'cashSessions' else p_payload -> 'cashSessions' end,
+      'products', case
+        when coalesce((v_permissions ->> 'inventory')::boolean, false) then p_payload -> 'products'
+        when v_role = 'receptionist' and coalesce((v_permissions ->> 'charge')::boolean, false) then (
+          select coalesce(jsonb_agg(
+            case when coalesce(usage.quantity, 0) > 0
+              then product.value || jsonb_build_object(
+                'quantity', greatest(0, (product.value ->> 'quantity')::numeric - usage.quantity)
+              )
+              else product.value
+            end
+          ), '[]'::jsonb)
+          from jsonb_array_elements(v_current -> 'products') as product(value)
+          left join lateral (
+            select coalesce(sum((movement.value ->> 'quantity')::numeric), 0) as quantity
+            from jsonb_array_elements(p_payload -> 'stockMovements') as movement(value)
+            where movement.value ->> 'productId' = product.value ->> 'id'
+              and movement.value ->> 'type' = 'saida'
+              and ((movement.value ->> 'reason') like 'Venda na comanda%'
+                or (movement.value ->> 'reason') like 'Consumo do serviço na comanda%')
+              and not exists (
+                select 1 from jsonb_array_elements(v_current -> 'stockMovements') as old(value)
+                where old.value ->> 'id' = movement.value ->> 'id'
+              )
+          ) as usage on true
+        )
+        else v_current -> 'products'
+      end,
+      'stockMovements', case
+        when coalesce((v_permissions ->> 'inventory')::boolean, false) then p_payload -> 'stockMovements'
+        when v_role = 'receptionist' and coalesce((v_permissions ->> 'charge')::boolean, false) then (
+          select coalesce(jsonb_agg(item.value), '[]'::jsonb)
+          from (
+            select entry.value from jsonb_array_elements(v_current -> 'stockMovements') as entry(value)
+            union all
+            select entry.value from jsonb_array_elements(p_payload -> 'stockMovements') as entry(value)
+            where entry.value ->> 'type' = 'saida'
+              and ((entry.value ->> 'reason') like 'Venda na comanda%'
+                or (entry.value ->> 'reason') like 'Consumo do serviço na comanda%')
+              and not exists (
+                select 1 from jsonb_array_elements(v_current -> 'stockMovements') as existing(value)
+                where existing.value ->> 'id' = entry.value ->> 'id'
+              )
+          ) as item
+        )
+        else v_current -> 'stockMovements'
+      end,
+      'cashSessions', case
+        when v_role <> 'professional' and coalesce((v_permissions ->> 'finance')::boolean, false)
+          then p_payload -> 'cashSessions'
+        when v_role = 'receptionist' and coalesce((v_permissions ->> 'charge')::boolean, false) then (
+          select coalesce(jsonb_agg(
+            session.value || jsonb_build_object('movements', coalesce((
+              select jsonb_agg(movement.item)
+              from (
+                select existing.value as item from jsonb_array_elements(session.value -> 'movements') as existing(value)
+                union all
+                select incoming.value as item
+                from jsonb_array_elements(p_payload -> 'cashSessions') as incomingSession(value)
+                cross join lateral jsonb_array_elements(incomingSession.value -> 'movements') as incoming(value)
+                where incomingSession.value ->> 'id' = session.value ->> 'id'
+                  and incomingSession.value ->> 'status' = 'aberto'
+                  and incoming.value ->> 'type' = 'entrada'
+                  and nullif(incoming.value ->> 'appointmentId', '') is not null
+                  and not exists (
+                    select 1 from jsonb_array_elements(session.value -> 'movements') as old(value)
+                    where old.value ->> 'id' = incoming.value ->> 'id'
+                  )
+              ) as movement
+            ), '[]'::jsonb))
+          ), '[]'::jsonb)
+          from jsonb_array_elements(v_current -> 'cashSessions') as session(value)
+        )
+        else v_current -> 'cashSessions'
+      end,
       'suppliers', case when coalesce((v_permissions ->> 'inventory')::boolean, false) then p_payload -> 'suppliers' else v_current -> 'suppliers' end,
       'purchases', case when coalesce((v_permissions ->> 'inventory')::boolean, false) then p_payload -> 'purchases' else v_current -> 'purchases' end,
       'commissionPayments', case
