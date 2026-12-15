@@ -1,5 +1,35 @@
 import type { Service } from "./types";
 
+// Additional nail services requested for the salon's service menu.
+export const SERVICE_CATALOG_VERSION = 2;
+
+export const nailServiceAdditions: Service[] = [
+  { id: "service-default-gel-tips-simple", name: "Alongamento em gel na tips — aplicação simples", category: "unhas", duration: 150, price: 160, color: "sage", active: true },
+  { id: "service-default-gel-tips-decorated", name: "Alongamento em gel na tips — aplicação decorada", category: "unhas", duration: 180, price: 180, color: "sage", active: true },
+  { id: "service-default-gel-tips-maintenance", name: "Alongamento em gel na tips — manutenção até 21 dias", category: "unhas", duration: 90, price: 115, color: "sage", active: true },
+  { id: "service-default-gel-tips-maintenance-art", name: "Alongamento em gel na tips — manutenção decorada / Nail Art", category: "unhas", duration: 120, price: 150, color: "sage", active: true },
+  { id: "service-default-soft-gel-application", name: "Aplicação Soft Gel", category: "unhas", duration: 120, price: 130, color: "sage", active: true },
+  { id: "service-default-soft-gel-maintenance", name: "Manutenção Soft Gel", category: "unhas", duration: 90, price: 100, color: "sage", active: true },
+  { id: "service-default-nail-replacement", name: "Reposição de unha", category: "unhas", duration: 20, price: 15, color: "sage", active: true },
+  { id: "service-default-nail-shape-change", name: "Troca de formato", category: "unhas", duration: 20, price: 20, color: "sage", active: true },
+  { id: "service-default-gel-removal", name: "Remoção de alongamento", category: "unhas", duration: 45, price: 55, color: "sage", active: true },
+  { id: "service-default-other-professional-maintenance", name: "Manutenção de alongamento de outra profissional", category: "unhas", duration: 120, price: 180, color: "sage", active: true },
+  { id: "service-default-blindage", name: "Blindagem", category: "unhas", duration: 60, price: 65, color: "sage", active: true },
+  { id: "service-default-blindage-polish", name: "Blindagem + esmaltação tradicional", category: "unhas", duration: 90, price: 105, color: "sage", active: true },
+  { id: "service-default-gel-polish-decorated", name: "Esmaltação em gel decorada — consultar valores", category: "unhas", duration: 90, price: 0, color: "sage", active: true },
+  { id: "service-default-encapsulated-pair", name: "Encapsulada (par)", category: "unhas", duration: 30, price: 25, color: "sage", active: true },
+  { id: "service-default-reverse-french-pair", name: "Francesa reversa (par)", category: "unhas", duration: 45, price: 50, color: "sage", active: true },
+  { id: "service-default-french-polish", name: "Francesinha (todas as unhas)", category: "unhas", duration: 20, price: 10, color: "sage", active: true },
+  { id: "service-default-magnetic-polish", name: "Esmalte magnético (todas as unhas)", category: "unhas", duration: 20, price: 15, color: "sage", active: true },
+  { id: "service-default-3d-nail-art", name: "Decoração em alto-relevo (cada)", category: "unhas", duration: 15, price: 5, color: "sage", active: true },
+  { id: "service-default-toenail-reconstruction", name: "Reconstrução de unha no pé (cada)", category: "unhas", duration: 30, price: 20, color: "sage", active: true },
+  { id: "service-default-gel-bath-decorated", name: "Banho de gel — aplicação decorada", category: "unhas", duration: 150, price: 140, color: "sage", active: true },
+  { id: "service-default-gel-bath-maintenance-decorated", name: "Banho de gel — manutenção decorada", category: "unhas", duration: 120, price: 120, color: "sage", active: true },
+  { id: "service-default-traditional-feet", name: "Esmaltação tradicional — pés", category: "unhas", duration: 45, price: 45, color: "sage", active: true },
+  { id: "service-default-traditional-hands", name: "Esmaltação tradicional — mãos", category: "unhas", duration: 40, price: 40, color: "sage", active: true },
+  { id: "service-default-traditional-feet-hands", name: "Esmaltação tradicional — pé + mão", category: "unhas", duration: 75, price: 70, color: "sage", active: true },
+];
+
 // Standard Charm service list for a newly created salon.
 // "A partir de" prices use the starting value; adjust each appointment as needed.
 export const defaultSalonServices: Service[] = [
@@ -417,4 +447,5 @@ export const defaultSalonServices: Service[] = [
     color: "rose",
     active: true,
   },
+  ...nailServiceAdditions,
 ];
