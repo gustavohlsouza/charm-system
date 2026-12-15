@@ -54,7 +54,7 @@ export function AgendaPage({ initialDate }: { initialDate?: string }) {
   );
   const filtered = data.appointments.filter(
     (a) =>
-      (!isProfessional || (assignedProfessionalId && a.professionalId === assignedProfessionalId)) &&
+      (!isProfessional || Boolean(assignedProfessionalId && a.professionalId === assignedProfessionalId)) &&
       (activeProfessionalId === "all" || a.professionalId === activeProfessionalId) &&
       (status === "all" ? a.status !== "cancelado" : a.status === status),
   );
@@ -182,7 +182,7 @@ export function AgendaPage({ initialDate }: { initialDate?: string }) {
               </option>
             ))}
           </select>
-          )}
+        )}
         <select
           className="form-select"
           aria-label="Filtrar por situação"
@@ -478,7 +478,7 @@ export function AgendaPage({ initialDate }: { initialDate?: string }) {
             </p>
           )}
         </Panel>
-        )}
+      )}
       {view === "month" ? (
         <Panel className="agenda-month">
           <div className="month-grid">
