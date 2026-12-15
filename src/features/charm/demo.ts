@@ -1,5 +1,24 @@
 import type { CharmData, Appointment } from "./types";
 import { localDay, parseDay } from "./logic";
+export function createEmptyWorkspace(): CharmData {
+  return {
+    clients: [],
+    professionals: [],
+    services: [],
+    appointments: [],
+    transactions: [],
+    products: [],
+    stockMovements: [],
+    cashSessions: [],
+    suppliers: [],
+    purchases: [],
+    commissionPayments: [],
+    auditLog: [],
+    waitingList: [],
+    salon: { name: "Meu salão", phone: "", address: "", tagline: "" },
+  };
+}
+
 export function createDemo(today = "2026-12-02"): CharmData {
   const date = parseDay(today);
   const offset = (n: number) => {
