@@ -108,8 +108,23 @@ function findClientDayAppointments(appointments: Appointment[], selected: Appoin
 }
 function GroupCommandForm({ appointments }: { appointments: Appointment[] }) {
   const { data, can, update, closeEditor, confirm, openEditor } = useCharm();
+  const [tab, setTab] = useState("items");
+  const [newPayments, setNewPayments] = useState<AppointmentPayment[]>([]);
   const client = data.clients.find((item) => item.id === appointments[0]?.clientId);
   const total = appointments.reduce((sum, item) => sum + item.price, 0);
+  const existingPayments = appointments.flatMap((appointment) =>
+    (appointment.payments ?? []).map((payment) => ({
+      ...payment,
+      appointmentId: appointment.id,
+      professionalName:
+        data.professionals.find((item) => item.id === appointment.professionalId)?.name ?? "Profissional",
+    })),
+  );
+  const existingPaid = existingPayments.reduce((sum, payment) => sum + payment.amount, 0);
+  const addedPaid = newPayments.reduce((sum, payment) => sum + payment.amount, 0);
+  const totalPaid = existingPaid + addedPaid;
+  const balanceDue = Math.max(0, total - totalPaid);
+  const changeDue = Math.max(0, totalPaid - total);
   const allCompleted = appointments.every((item) => item.status === "concluido");
   const stockRequirements = new Map<string, number>();
   for (const appointment of appointments) {
@@ -126,74 +141,190 @@ function GroupCommandForm({ appointments }: { appointments: Appointment[] }) {
   );
   const needsInventory = stockRequirements.size > 0;
   const canFinalize = can("finance") && (!needsInventory || can("inventory"));
+
+  const paymentsForWorkspace = (current: typeof data) => {
+    const pending = appointments
+      .map((appointment) => current.appointments.find((item) => item.id === appointment.id))
+      .filter((item): item is Appointment => Boolean(item && item.status !== "concluido"));
+    const additions = new Map<string, AppointmentPayment[]>();
+    const remaining = new Map(
+      pending.map((item) => [
+        item.id,
+        Math.max(0, item.price - (item.payments ?? []).reduce((sum, payment) => sum + payment.amount, 0)),
+      ]),
+    );
+    for (const payment of newPayments.filter((item) => item.amount > 0)) {
+      let amountLeft = payment.amount;
+      for (const appointment of pending) {
+        const due = remaining.get(appointment.id) ?? 0;
+        if (due <= 0 || amountLeft <= 0) continue;
+        const amount = Math.min(due, amountLeft);
+        additions.set(appointment.id, [
+          ...(additions.get(appointment.id) ?? []),
+          { method: payment.method, amount },
+        ]);
+        remaining.set(appointment.id, due - amount);
+        amountLeft -= amount;
+      }
+      if (amountLeft > 0 && pending.length) {
+        const lastId = pending[pending.length - 1]!.id;
+        additions.set(lastId, [
+          ...(additions.get(lastId) ?? []),
+          { method: payment.method, amount: amountLeft },
+        ]);
+      }
+    }
+    return {
+      ...current,
+      appointments: current.appointments.map((item) =>
+        additions.has(item.id)
+          ? { ...item, payments: [...(item.payments ?? []), ...additions.get(item.id)!] }
+          : item,
+      ),
+    };
+  };
+
+  const savePayments = () => {
+    if (!can("finance")) return;
+    update(paymentsForWorkspace, "Pagamentos da comanda atualizados.");
+    setNewPayments([]);
+    closeEditor();
+  };
   const finalize = () => {
     if (!canFinalize || unavailableStock || allCompleted) return;
     confirm({
       title: "Finalizar comanda conjunta?",
-      description: `Serão finalizados ${appointments.length} atendimentos de ${client?.name ?? "esta cliente"}, totalizando ${money(total)}. Os pagamentos informados em cada atendimento serão lançados e o estoque será atualizado.`,
+      description: `Serão finalizados ${appointments.length} atendimentos de ${client?.name ?? "esta cliente"}, totalizando ${money(total)}. Os pagamentos informados serão distribuídos entre os atendimentos e lançados no financeiro.`,
       action: "Finalizar todos",
       onConfirm: () => {
         update(
-          (current) => appointments.reduce(
-            (next, appointment) =>
-              appointment.status === "concluido" ? next : completeAppointment(next, appointment.id, true),
-            current,
-          ),
+          (current) =>
+            appointments.reduce(
+              (next, appointment) =>
+                appointment.status === "concluido"
+                  ? next
+                  : completeAppointment(next, appointment.id, true),
+              paymentsForWorkspace(current),
+            ),
           "Todos os atendimentos da comanda foram finalizados.",
         );
         closeEditor();
       },
     });
   };
+
   return (
     <>
       <DialogHeader>
-        <DialogTitle>Comanda conjunta · {client?.name ?? "Cliente"}</DialogTitle>
-        <DialogDescription>Atendimentos simultâneos da mesma cliente com profissionais diferentes.</DialogDescription>
+        <DialogTitle>Comanda · {client?.name ?? "Cliente"}</DialogTitle>
+        <DialogDescription>
+          {appointments.length} atendimentos no dia · {appointments.map((item) => item.time).join(", ")}
+        </DialogDescription>
       </DialogHeader>
-      <div className="space-y-3 py-3">
-        {appointments.map((appointment) => {
-          const professional = data.professionals.find((item) => item.id === appointment.professionalId);
-          const serviceIds = appointmentServiceIds(appointment);
-          const services = serviceIds.map((serviceId, index) => ({
-            name: data.services.find((item) => item.id === serviceId)?.name ?? "Serviço",
-            price: appointment.servicePrices?.[index] ?? data.services.find((item) => item.id === serviceId)?.price ?? 0,
-          }));
-          const serviceTotal = services.reduce((sum, item) => sum + item.price, 0);
-          const productTotal = (appointment.products ?? []).reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
-          const adjustment = appointment.price - serviceTotal - productTotal;
-          return (
-            <div className="rounded-lg border p-3" key={appointment.id}>
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div>
-                  <strong>{appointment.time} · {professional?.name ?? "Profissional"}</strong>
-                  <p className="text-xs text-muted-foreground">{services.map((item) => item.name).join(" + ") || "Atendimento"}{appointment.products?.length ? " · Produtos" : ""}</p>
+      <Tabs value={tab} onValueChange={setTab}>
+        <TabsList>
+          <TabsTrigger value="items">Itens</TabsTrigger>
+          <TabsTrigger value="payment">Pagamento</TabsTrigger>
+        </TabsList>
+        <TabsContent value="items" className="space-y-3">
+          <div className="table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr><th>Serviço / item</th><th>Profissional</th><th>Horário</th><th className="text-right">Valor (R$)</th><th /></tr>
+              </thead>
+              <tbody>
+                {appointments.map((appointment) => {
+                  const professional = data.professionals.find((item) => item.id === appointment.professionalId);
+                  const serviceIds = appointmentServiceIds(appointment);
+                  const services = serviceIds.map((serviceId, index) => ({
+                    name: data.services.find((item) => item.id === serviceId)?.name ?? "Serviço",
+                    price: appointment.servicePrices?.[index] ?? data.services.find((item) => item.id === serviceId)?.price ?? 0,
+                  }));
+                  const serviceTotal = services.reduce((sum, item) => sum + item.price, 0);
+                  const productTotal = (appointment.products ?? []).reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
+                  const adjustment = appointment.price - serviceTotal - productTotal;
+                  return (
+                    <tr key={appointment.id}>
+                      <td>
+                        <div className="space-y-1">
+                          {services.map((item, index) => (
+                            <div className="flex justify-between gap-3" key={`${item.name}-${index}`}>
+                              <span>{item.name}</span><span>{money(item.price)}</span>
+                            </div>
+                          ))}
+                          {(appointment.products ?? []).map((item, index) => (
+                            <div className="flex justify-between gap-3" key={`${item.productId}-${index}`}>
+                              <span>{data.products.find((product) => product.id === item.productId)?.name ?? "Produto"} × {item.quantity}</span>
+                              <span>{money(item.unitPrice * item.quantity)}</span>
+                            </div>
+                          ))}
+                          {Math.abs(adjustment) > 0.005 && <p className="text-[11px] text-muted-foreground">Desconto/acréscimo/ajuste: {money(adjustment)}</p>}
+                          <span className={`status status-${appointment.status}`}>{statusLabels[appointment.status]}</span>
+                        </div>
+                      </td>
+                      <td>{professional?.name ?? "Profissional"}</td>
+                      <td>{appointment.time}</td>
+                      <td className="text-right font-medium">{money(appointment.price)}</td>
+                      <td>
+                        <Button size="sm" variant="ghost" onClick={() => openEditor({ kind: "appointment", id: appointment.id, forceSingle: true })}>
+                          Individual
+                        </Button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+              <tfoot>
+                <tr><td colSpan={3} className="text-right font-semibold">Total da comanda</td><td className="text-right font-semibold">{money(total)}</td><td /></tr>
+              </tfoot>
+            </table>
+          </div>
+        </TabsContent>
+        <TabsContent value="payment" className="space-y-4">
+          <div className="grid gap-2 rounded-lg bg-muted/40 p-3 sm:grid-cols-3">
+            <div><span className="text-xs text-muted-foreground">Total da comanda</span><strong className="block text-lg">{money(total)}</strong></div>
+            <div><span className="text-xs text-muted-foreground">Total pago</span><strong className="block text-lg text-blue-700">{money(totalPaid)}</strong></div>
+            <div><span className="text-xs text-muted-foreground">A cobrar</span><strong className="block text-lg text-emerald-700">{money(balanceDue)}</strong></div>
+          </div>
+          {changeDue > 0 && <p className="text-sm text-muted-foreground">Troco: {money(changeDue)}</p>}
+          <div className="space-y-2">
+            <h3 className="text-sm font-semibold">Pagamentos já informados</h3>
+            {existingPayments.length ? existingPayments.map((payment, index) => (
+              <div className="flex justify-between rounded border px-3 py-2 text-sm" key={`${payment.appointmentId}-${index}`}>
+                <span>{payment.method} · {payment.professionalName}</span><strong>{money(payment.amount)}</strong>
+              </div>
+            )) : <p className="text-sm text-muted-foreground">Nenhum pagamento informado ainda.</p>}
+          </div>
+          {can("finance") && !allCompleted && (
+            <div className="space-y-2">
+              <h3 className="text-sm font-semibold">Adicionar forma de pagamento</h3>
+              {newPayments.map((payment, index) => (
+                <div className="grid grid-cols-[minmax(0,1fr)_120px_36px] gap-2" key={index}>
+                  <select className="form-select" aria-label={`Forma de pagamento ${index + 1}`} value={payment.method}
+                    onChange={(event) => setNewPayments((items) => items.map((item, i) => i === index ? { ...item, method: event.target.value } : item))}>
+                    {paymentMethods.map((method) => <option key={method}>{method}</option>)}
+                  </select>
+                  <Input type="number" min="0" step="0.01" aria-label={`Valor do pagamento ${index + 1}`} value={payment.amount}
+                    onChange={(event) => setNewPayments((items) => items.map((item, i) => i === index ? { ...item, amount: Number(event.target.value) || 0 } : item))} />
+                  <Button size="icon" variant="ghost" aria-label="Remover pagamento" onClick={() => setNewPayments((items) => items.filter((_, i) => i !== index))}><X /></Button>
                 </div>
-                <span className={`status status-${appointment.status}`}>{statusLabels[appointment.status]}</span>
-              </div>
-              <div className="mt-2 space-y-1 border-t pt-2 text-sm">
-                {services.map((item, index) => (
-                  <div className="flex justify-between gap-3" key={`${item.name}-${index}`}><span>{item.name}</span><span>{money(item.price)}</span></div>
-                ))}
-                {(appointment.products ?? []).map((item, index) => (
-                  <div className="flex justify-between gap-3" key={`${item.productId}-${index}`}><span>{data.products.find((product) => product.id === item.productId)?.name ?? "Produto"} × {item.quantity}</span><span>{money(item.unitPrice * item.quantity)}</span></div>
-                ))}
-                {Math.abs(adjustment) > 0.005 && <div className="flex justify-between gap-3 text-muted-foreground"><span>Ajustes, descontos ou acréscimos</span><span>{money(adjustment)}</span></div>}
-                <div className="flex justify-between border-t pt-1 font-semibold"><span>Total do atendimento</span><span>{money(appointment.price)}</span></div>
-              </div>
-              <Button className="mt-2" size="sm" variant="outline" onClick={() => openEditor({ kind: "appointment", id: appointment.id, forceSingle: true })}>
-                Abrir comanda individual
+              ))}
+              <Button size="sm" variant="outline" onClick={() => setNewPayments((items) => [...items, { method: "Dinheiro", amount: 0 }])}>
+                <Plus /> Adicionar forma de pagamento
               </Button>
             </div>
-          );
-        })}
-        <div className="flex justify-between rounded-lg bg-muted/50 p-3 text-base font-semibold"><span>Total geral da comanda</span><span>{money(total)}</span></div>
-        {unavailableStock && <p className="text-sm text-destructive">Estoque insuficiente para {data.products.find((item) => item.id === unavailableStock[0])?.name ?? "um produto"}.</p>}
-        {!canFinalize && !allCompleted && <p className="text-sm text-muted-foreground">Para finalizar todos os atendimentos, é necessário ter acesso ao financeiro{needsInventory ? " e ao estoque" : ""}.</p>}
-        {allCompleted && <p className="text-sm text-muted-foreground">Todos os atendimentos já foram finalizados.</p>}
-      </div>
+          )}
+          {!can("finance") && <p className="text-sm text-muted-foreground">Você pode consultar a comanda, mas não tem acesso para registrar pagamentos.</p>}
+        </TabsContent>
+      </Tabs>
+      {unavailableStock && <p className="text-sm text-destructive">Estoque insuficiente para {data.products.find((item) => item.id === unavailableStock[0])?.name ?? "um produto"}.</p>}
+      {!canFinalize && !allCompleted && <p className="text-sm text-muted-foreground">Para finalizar todos os atendimentos, é necessário ter acesso ao financeiro{needsInventory ? " e ao estoque" : ""}.</p>}
+      {allCompleted && <p className="text-sm text-muted-foreground">Todos os atendimentos já foram finalizados.</p>}
       <DialogFooter className="flex-wrap">
         <Button variant="outline" onClick={closeEditor}>Fechar</Button>
+        {tab === "payment" && can("finance") && newPayments.some((item) => item.amount > 0) && (
+          <Button variant="secondary" onClick={savePayments}>Confirmar pagamentos</Button>
+        )}
         <Button onClick={finalize} disabled={!canFinalize || Boolean(unavailableStock) || allCompleted}><Check /> Finalizar todos</Button>
       </DialogFooter>
     </>
