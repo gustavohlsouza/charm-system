@@ -27,12 +27,14 @@ import {
 } from "@/features/charm/logic";
 import { PageHeading, Panel, StatCard, Field, EmptyState, Avatar } from "./shared";
 import { RevenueChart, RankingChart } from "./charts";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 export function ReportsPage() {
   const { data, today, update, confirm } = useCharm();
   const defaults = monthRange(today);
   const [startValue, setStart] = useState<string | null>(null);
   const [endValue, setEnd] = useState<string | null>(null);
   const [payoutAmounts, setPayoutAmounts] = useState<Record<string, string>>({});
+  const [reportTab, setReportTab] = useState("overview");
   const start = startValue ?? defaults.start;
   const end = endValue ?? defaults.end;
   const totals = periodTotals(data, start, end);
@@ -153,6 +155,14 @@ export function ReportsPage() {
   const commissionRows = data.professionals.map((professional) => {
     return { professional, ...commissionLedger(data, professional.id, start, end) };
   });
+  const commissionSummary = commissionRows.reduce(
+    (summary, row) => ({
+      earned: summary.earned + row.earned,
+      paid: summary.paid + row.paid,
+      balance: summary.balance + row.balance,
+    }),
+    { earned: 0, paid: 0, balance: 0 },
+  );
   const exportCsv = () => {
     const quote = (value: unknown) => `"${String(value ?? "").replaceAll('"', '""')}"`;
     const rows = [
@@ -250,22 +260,9 @@ export function ReportsPage() {
         title="Relatórios"
         subtitle="Transforme os resultados do seu salão em novos caminhos."
         action={
-          <div className="flex flex-wrap gap-2">
-            <Button variant="outline" type="button" onClick={exportCsv} disabled={start > end}>
-              <Download /> Exportar CSV
-            </Button>
-            <Button
-              variant="outline"
-              type="button"
-              onClick={exportCommissionCsv}
-              disabled={start > end}
-            >
-              <Download /> Comissões CSV
-            </Button>
-            <Button variant="outline" type="button" onClick={() => window.print()}>
-              <Printer /> Imprimir
-            </Button>
-          </div>
+          <Button variant="outline" type="button" onClick={() => window.print()}>
+            <Printer /> Imprimir
+          </Button>
         }
       />
       <div className="filter-bar">
@@ -307,7 +304,22 @@ export function ReportsPage() {
           A data inicial deve ser anterior ou igual à data final.
         </p>
       )}
-      <div className="stat-grid">
+      <Tabs value={reportTab} onValueChange={setReportTab} className="space-y-5">
+        <TabsList className="h-auto rounded-none border-b border-border bg-transparent p-0">
+          <TabsTrigger value="overview" className="rounded-none border-b-2 border-transparent px-4 py-3 data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none">
+            Visão geral
+          </TabsTrigger>
+          <TabsTrigger value="commissions" className="rounded-none border-b-2 border-transparent px-4 py-3 data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none">
+            Comissões
+          </TabsTrigger>
+        </TabsList>
+        <TabsContent value="overview" className="mt-0 space-y-5">
+          <div className="flex justify-end">
+            <Button variant="outline" type="button" onClick={exportCsv} disabled={start > end}>
+              <Download /> Exportar CSV
+            </Button>
+          </div>
+          <div className="stat-grid">
         <StatCard
           label="Faturamento"
           value={money(totals.income)}
@@ -341,7 +353,7 @@ export function ReportsPage() {
           note="Valor médio dos atendimentos"
         />
       </div>
-      <div className="report-grid">
+          <div className="report-grid">
         <Panel title="Entradas e despesas" subtitle="O ritmo dos seus resultados.">
           {chart.length && (totals.income || totals.expenses) ? (
             <RevenueChart data={chart} />
@@ -520,9 +532,37 @@ export function ReportsPage() {
             <EmptyState message="Conclua atendimentos com serviços para estimar a rentabilidade." />
           )}
         </Panel>
+          </div>
+        </TabsContent>
+        <TabsContent value="commissions" className="mt-0 space-y-5">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <h2 className="font-display text-3xl">Comissões da equipe</h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Período de {dateLabel(start)} a {dateLabel(end)} · valores dos atendimentos concluídos.
+              </p>
+            </div>
+            <Button variant="outline" type="button" onClick={exportCommissionCsv} disabled={start > end}>
+              <Download /> Exportar comissões
+            </Button>
+          </div>
+          <section className="grid gap-4 border-y border-border py-4 sm:grid-cols-3">
+            <div className="px-2">
+              <span className="text-xs text-muted-foreground">Comissão gerada</span>
+              <strong className="mt-1 block text-2xl">{money(commissionSummary.earned)}</strong>
+            </div>
+            <div className="border-border px-2 sm:border-l">
+              <span className="text-xs text-muted-foreground">Repassado</span>
+              <strong className="mt-1 block text-2xl text-sage">{money(commissionSummary.paid)}</strong>
+            </div>
+            <div className="border-border px-2 sm:border-l">
+              <span className="text-xs text-muted-foreground">Em aberto</span>
+              <strong className="mt-1 block text-2xl text-terracotta">{money(commissionSummary.balance)}</strong>
+            </div>
+          </section>
         <Panel
-          title="Comissões e repasses"
-          subtitle={`Comissões dos atendimentos concluídos no período ${dateLabel(start)} a ${dateLabel(end)}. Repasses ficam registrados como despesas no financeiro.`}
+          title="Detalhamento por profissional"
+          subtitle={`Comissões geradas, valores repassados e saldo em aberto de ${dateLabel(start)} a ${dateLabel(end)}.`}
         >
           <div className="table-wrap">
             <table className="data-table commission-table">
@@ -631,7 +671,8 @@ export function ReportsPage() {
             <EmptyState message="Cadastre profissionais para acompanhar as comissões." />
           )}
         </Panel>
-      </div>
+        </TabsContent>
+      </Tabs>
     </>
   );
 }
