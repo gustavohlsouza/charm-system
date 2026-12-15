@@ -102,8 +102,8 @@ export function OverviewPage() {
       )}
       <div className="stat-grid" aria-label="Resumo de hoje">
         <StatCard
-          label={isProfessional ? "Comissões hoje" : "Recebido hoje"}
-          value={money(isProfessional ? daily.commissions : daily.income)}
+          label={isProfessional ? "Comissões hoje" : can("finance") ? "Recebido hoje" : "Concluídos hoje"}
+          value={isProfessional ? money(daily.commissions) : can("finance") ? money(daily.income) : String(daily.completed.length).padStart(2, "0")}
           icon={Wallet}
           color="sage"
           note={
@@ -133,11 +133,11 @@ export function OverviewPage() {
           note="Na sua base de atendimento"
         />
         <StatCard
-          label={isProfessional ? "Comissões neste mês" : "Saldo neste mês"}
-          value={money(isProfessional ? monthly.commissions : monthly.balance)}
+          label={isProfessional ? "Comissões neste mês" : can("finance") ? "Saldo neste mês" : "Concluídos no mês"}
+          value={isProfessional ? money(monthly.commissions) : can("finance") ? money(monthly.balance) : String(monthly.completed.length).padStart(2, "0")}
           icon={TrendingUp}
           color="gold"
-          note={isProfessional ? `${monthly.completed.length} atendimentos concluídos no mês` : `Entradas e despesas de ${dateLabel(today, { month: "long" })}`}
+          note={isProfessional || !can("finance") ? `${monthly.completed.length} atendimentos concluídos no mês` : `Entradas e despesas de ${dateLabel(today, { month: "long" })}`}
         />
       </div>
       <div className="dashboard-grid">
@@ -168,7 +168,7 @@ export function OverviewPage() {
               </Button>
             </div>
           </Panel>
-          {!isProfessional && (
+          {!isProfessional && can("finance") && (
             <Panel
               title="Faturamento"
               subtitle="Acompanhe o movimento do seu salão."
@@ -286,10 +286,12 @@ export function OverviewPage() {
                 ? `${allToday.length} momentos de cuidado reservados para hoje. Que cada um seja especial.`
                 : "Sua agenda está livre para novos momentos de cuidado."}
             </p>
-            <div className="mt-5 flex justify-between border-t border-sage/15 pt-4 text-[10px]">
-              <span className="text-muted-foreground">Valor previsto do dia</span>
-              <span className="font-medium text-sage">{money(bookedValue)}</span>
-            </div>
+            {(isProfessional || can("finance")) && (
+              <div className="mt-5 flex justify-between border-t border-sage/15 pt-4 text-[10px]">
+                <span className="text-muted-foreground">Valor previsto do dia</span>
+                <span className="font-medium text-sage">{money(bookedValue)}</span>
+              </div>
+              )}
             <div className="mt-3 flex items-center gap-1.5 text-[10px] text-sage">
               <Check className="size-3" />
               {completedCount} cuidados finalizados
