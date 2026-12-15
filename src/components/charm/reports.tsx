@@ -153,7 +153,33 @@ export function ReportsPage() {
     }))
     .sort((a, b) => b.profit - a.profit);
   const commissionRows = data.professionals.map((professional) => {
-    return { professional, ...commissionLedger(data, professional.id, start, end) };
+    const completedForProfessional = data.appointments.filter(
+      (appointment) =>
+        appointment.status === "concluido" &&
+        appointment.professionalId === professional.id &&
+        appointment.date >= start &&
+        appointment.date <= end,
+    );
+    const rates = [
+      ...new Set(
+        completedForProfessional.flatMap((appointment) =>
+          appointmentServiceIds(appointment).map(
+            (serviceId) => professional.commissionByService?.[serviceId] ?? professional.commission,
+          ),
+        ),
+      ),
+    ];
+    const rateLabel =
+      rates.length === 0
+        ? `${professional.commission}% padrão`
+        : rates.length === 1
+          ? `${rates[0]}% aplicado`
+          : "Variável por serviço";
+    return {
+      professional,
+      rateLabel,
+      ...commissionLedger(data, professional.id, start, end),
+    };
   });
   const commissionSummary = commissionRows.reduce(
     (summary, row) => ({
@@ -568,7 +594,7 @@ export function ReportsPage() {
             <table className="data-table commission-table">
               <thead>
                 <tr>
-                  <th>Profissional</th>
+                  <th>Profissional / taxa aplicada</th>
                   <th>Comissão gerada</th>
                   <th>Repassado</th>
                   <th>Em aberto</th>
@@ -576,12 +602,15 @@ export function ReportsPage() {
                 </tr>
               </thead>
               <tbody>
-                {commissionRows.map(({ professional, earned, paid, balance }) => {
+                {commissionRows.map(({ professional, rateLabel, earned, paid, balance }) => {
                   const key = `${professional.id}:${start}:${end}`;
                   const amount = payoutAmounts[key] ?? balance.toFixed(2);
                   return (
                     <tr key={professional.id}>
-                      <td>{professional.name}</td>
+                      <td>
+                        <span>{professional.name}</span>
+                        <p className="mt-1 text-[11px] text-muted-foreground">{rateLabel}</p>
+                      </td>
                       <td>{money(earned)}</td>
                       <td>{money(paid)}</td>
                       <td>
