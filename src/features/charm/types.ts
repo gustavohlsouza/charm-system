@@ -194,6 +194,7 @@ export interface EditorState {
   kind: EditorKind;
   id?: string;
   focusField?: "date";
+  forceSingle?: boolean;
   date?: string;
   time?: string;
   clientId?: string;
