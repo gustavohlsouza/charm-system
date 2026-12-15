@@ -53,8 +53,8 @@ export function OverviewPage() {
   const [period, setPeriod] = useState("week");
   const selectedDay = selected ?? today;
   const range = monthRange(today);
-  const monthly = periodTotals(data, range.start, range.end);
-  const daily = periodTotals(data, today, today);
+  const monthly = periodTotals(overviewData, range.start, range.end);
+  const daily = periodTotals(overviewData, today, today);
   const allToday = overviewData.appointments.filter((a) => a.date === today && a.status !== "cancelado");
   const appointments = overviewData.appointments
     .filter((a) => a.date === selectedDay && ["pendente", "confirmado"].includes(a.status))
@@ -63,7 +63,7 @@ export function OverviewPage() {
     const date = parseDay(today);
     date.setDate(date.getDate() - (period === "week" ? 6 : 13) + i);
     const day = localDay(date);
-    const totals = periodTotals(data, day, day);
+    const totals = periodTotals(overviewData, day, day);
     return {
       label: dateLabel(day, { day: "2-digit", month: "2-digit" }),
       income: totals.income,
@@ -87,7 +87,7 @@ export function OverviewPage() {
         title="Um belo dia para cuidar."
         subtitle={`Confira o que espera por você nesta ${dateLabel(today, { weekday: "long" })}.`}
         action={
-          <Button className="h-10" onClick={() => openEditor({ kind: "appointment" })}>
+          <Button className="h-10" disabled={isProfessional && !professionalId} onClick={() => openEditor({ kind: "appointment" })}>
             <Plus />
             Novo agendamento
           </Button>
