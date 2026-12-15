@@ -20,6 +20,7 @@ import {
   dateLabel,
   appointmentServiceIds,
   appointmentCommission,
+  appointmentCommissionBreakdown,
   commissionLedger,
   serviceProductUsage,
   clientFollowupHref,
@@ -179,6 +180,11 @@ export function ReportsPage() {
     return {
       professional,
       rateLabel,
+      appointments: completedForProfessional.map((appointment) => ({
+        appointment,
+        commission: appointmentCommission(appointment, data),
+        breakdown: appointmentCommissionBreakdown(appointment, data),
+      })),
       ...commissionLedger(data, professional.id, start, end),
     };
   });
@@ -603,7 +609,7 @@ export function ReportsPage() {
                 </tr>
               </thead>
               <tbody>
-                {commissionRows.map(({ professional, rateLabel, earned, paid, balance }) => {
+                {commissionRows.map(({ professional, rateLabel, earned, paid, balance, appointments }) => {
                   const key = `${professional.id}:${start}:${end}`;
                   const amount = payoutAmounts[key] ?? balance.toFixed(2);
                   return (
@@ -611,6 +617,34 @@ export function ReportsPage() {
                       <td>
                         <span>{professional.name}</span>
                         <p className="mt-1 text-[11px] text-muted-foreground">{rateLabel}</p>
+                        <details className="mt-2 text-xs">
+                          <summary className="cursor-pointer text-primary hover:underline">
+                            Ver cálculo por atendimento ({appointments.length})
+                          </summary>
+                          <div className="mt-2 max-h-56 space-y-2 overflow-auto rounded-lg bg-muted/40 p-2">
+                            {appointments.length ? appointments.map(({ appointment, commission, breakdown }) => (
+                              <div key={appointment.id} className="border-b border-border/70 pb-2 last:border-0">
+                                <div className="flex justify-between gap-2 font-medium">
+                                  <span>{dateLabel(appointment.date)} · {appointment.time} · {data.clients.find((item) => item.id === appointment.clientId)?.name ?? "Cliente"}</span>
+                                  <span>{money(commission)}</span>
+                                </div>
+                                {breakdown.map((line, index) => (
+                                  <p key={line.serviceId + index} className="mt-1 flex justify-between gap-2 text-muted-foreground">
+                                    <span>{line.serviceName} · base {money(line.adjustedValue)} × {line.rate}%</span>
+                                    <span>{money(line.commission)}</span>
+                                  </p>
+                                ))}
+                                {(appointment.discount ?? 0) > 0 && <p className="text-muted-foreground">Desconto aplicado: {money(appointment.discount ?? 0)}</p>}
+                                {appointment.commissionAmount !== undefined && appointment.commissionAmount > 0 && (
+                                  <p className="mt-1 text-[10px] text-muted-foreground">Total preservado do fechamento original. Os valores por serviço usam as taxas atualmente configuradas.</p>
+                                )}
+                                {commission === 0 && (
+                                  <p className="mt-1 text-[10px] text-amber-700">Comissão zerada: confira se a taxa do serviço ou a taxa padrão está configurada acima de 0%.</p>
+                                )}
+                              </div>
+                            )) : <p className="text-muted-foreground">Nenhum atendimento concluído neste período.</p>}
+                          </div>
+                        </details>
                       </td>
                       <td>{money(earned)}</td>
                       <td>{money(paid)}</td>
