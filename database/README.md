@@ -13,10 +13,10 @@
    ```sh
    supabase login
    supabase link --project-ref SEU_PROJECT_REF
-   supabase functions deploy invite-member
+   supabase functions deploy invite-member --no-verify-jwt
    ```
 
-   A função de convite precisa do segredo `SUPABASE_SERVICE_ROLE_KEY`, que o runtime das Edge Functions disponibiliza automaticamente. Nunca copie esse segredo para o app, `.env.local` ou GitHub.
+   A flag permite que a requisição CORS `OPTIONS` do navegador chegue à função. O código valida o token do usuário com `auth.getUser()` e verifica a permissão de gerência antes de criar o convite. A função precisa do segredo `SUPABASE_SERVICE_ROLE_KEY`, que o runtime das Edge Functions disponibiliza automaticamente. Nunca copie esse segredo para o app, `.env.local` ou GitHub.
 
 8. Entre no Charm com o primeiro usuário. A aba **Usuários e permissões** permite convidar usuários e ajustar seus acessos individualmente.
 
