@@ -6,6 +6,7 @@ import {
   conflictingAppointment,
   localDay,
   money,
+  appointmentCommission,
   reconcileAppointmentEdit,
   serviceProductUsage,
 } from "./logic";
@@ -79,6 +80,18 @@ export function CharmProvider({ children }: { children: ReactNode }) {
     allowConflict = false,
   ): AppointmentSaveResult => {
     const previous = dataRef.current.appointments.find((item) => item.id === appointment.id);
+    const commissionInputsChanged = Boolean(
+      previous &&
+      (previous.professionalId !== appointment.professionalId ||
+        JSON.stringify(previous.serviceIds ?? [previous.serviceId]) !==
+          JSON.stringify(appointment.serviceIds ?? [appointment.serviceId]) ||
+        JSON.stringify(previous.servicePrices ?? []) !==
+          JSON.stringify(appointment.servicePrices ?? []) ||
+        previous.price !== appointment.price ||
+        (previous.surcharge ?? 0) !== (appointment.surcharge ?? 0) ||
+        (previous.discount ?? 0) !== (appointment.discount ?? 0) ||
+        JSON.stringify(previous.products ?? []) !== JSON.stringify(appointment.products ?? [])),
+    );
     if (appointment.status === "concluido") {
       const oldUnits = new Map<string, number>();
       if (previous?.stockProcessed)
@@ -125,6 +138,18 @@ export function CharmProvider({ children }: { children: ReactNode }) {
     }
     const success = update(
       (current) => {
+        const savedAppointment =
+          previous?.status === "concluido" &&
+          appointment.status === "concluido" &&
+          commissionInputsChanged
+            ? {
+                ...appointment,
+                commissionAmount: appointmentCommission(
+                  { ...appointment, commissionAmount: undefined },
+                  current,
+                ),
+              }
+            : appointment;
         const changes: string[] = [];
         if (!previous) changes.push("Comanda criada");
         else {
@@ -175,9 +200,16 @@ export function CharmProvider({ children }: { children: ReactNode }) {
               `Serviços: ${(previous.serviceIds ?? [previous.serviceId]).map((serviceId) => current.services.find((item) => item.id === serviceId)?.name ?? "Serviço").join(" + ")} → ${(appointment.serviceIds ?? [appointment.serviceId]).map((serviceId) => current.services.find((item) => item.id === serviceId)?.name ?? "Serviço").join(" + ")}`,
             );
         }
+        if (
+          savedAppointment.commissionAmount !== undefined &&
+          savedAppointment.commissionAmount !== previous?.commissionAmount
+        )
+          changes.push(
+            `Comissão: ${money(previous?.commissionAmount ?? 0)} → ${money(savedAppointment.commissionAmount)}`,
+          );
         const loggedAppointment = changes.length
           ? {
-              ...appointment,
+              ...savedAppointment,
               history: [
                 ...(previous?.history ?? appointment.history ?? []),
                 {
@@ -187,11 +219,13 @@ export function CharmProvider({ children }: { children: ReactNode }) {
                 },
               ],
             }
-          : appointment;
+          : savedAppointment;
         const saved = {
           ...current,
-          appointments: current.appointments.some((a) => a.id === appointment.id)
-            ? current.appointments.map((a) => (a.id === appointment.id ? loggedAppointment : a))
+          appointments: current.appointments.some((a) => a.id === savedAppointment.id)
+            ? current.appointments.map((a) =>
+                a.id === savedAppointment.id ? loggedAppointment : a,
+              )
             : [...current.appointments, loggedAppointment],
         };
         return reconcileAppointmentEdit(saved, previous, loggedAppointment);
