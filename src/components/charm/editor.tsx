@@ -72,7 +72,7 @@ export function EntityEditor() {
       : undefined;
   const groupedAppointments =
     selectedAppointment && !editor?.forceSingle
-      ? findSimultaneousAppointments(data.appointments, selectedAppointment)
+      ? findClientDayAppointments(data.appointments, selectedAppointment)
       : [];
   return (
     <Dialog
@@ -95,29 +95,15 @@ export function EntityEditor() {
     </Dialog>
   );
 }
-function findSimultaneousAppointments(appointments: Appointment[], selected: Appointment): Appointment[] {
-  const candidates = appointments.filter(
-    (item) =>
-      item.clientId === selected.clientId &&
-      item.date === selected.date &&
-      !["cancelado", "faltou"].includes(item.status),
-  );
-  const group = new Set<string>([selected.id]);
-  let changed = true;
-  while (changed) {
-    changed = false;
-    const current = candidates.filter((item) => group.has(item.id));
-    for (const candidate of candidates) {
-      if (group.has(candidate.id)) continue;
-      const start = minutes(candidate.time);
-      const end = start + candidate.duration;
-      if (current.some((item) => start < minutes(item.time) + item.duration && minutes(item.time) < end)) {
-        group.add(candidate.id);
-        changed = true;
-      }
-    }
-  }
-  const result = candidates.filter((item) => group.has(item.id)).sort((a, b) => a.time.localeCompare(b.time));
+function findClientDayAppointments(appointments: Appointment[], selected: Appointment): Appointment[] {
+  const result = appointments
+    .filter(
+      (item) =>
+        item.clientId === selected.clientId &&
+        item.date === selected.date &&
+        !["cancelado", "faltou"].includes(item.status),
+    )
+    .sort((a, b) => a.time.localeCompare(b.time));
   return new Set(result.map((item) => item.professionalId)).size > 1 ? result : [];
 }
 function GroupCommandForm({ appointments }: { appointments: Appointment[] }) {
