@@ -257,7 +257,7 @@ export const defaultSalonServices: Service[] = [
   },
   {
     id: "service-default-urso",
-    name: "Urso",
+    name: "Limpeza de pelos do nariz",
     category: "estética",
     duration: 20,
     price: 55,
