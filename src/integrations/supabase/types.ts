@@ -212,6 +212,7 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: {
           permissions: Json
+          professional_id: string
           role: string
           salon_id: string
           salon_name: string
