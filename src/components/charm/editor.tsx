@@ -114,6 +114,7 @@ function GroupCommandForm({ appointments }: { appointments: Appointment[] }) {
     (currentMembership?.role === "receptionist" && can("charge"));
   const [tab, setTab] = useState("items");
   const [newPayments, setNewPayments] = useState<AppointmentPayment[]>([{ method: "Dinheiro", amount: 0 }]);
+  const [finalizing, setFinalizing] = useState(false);
   const client = data.clients.find((item) => item.id === appointments[0]?.clientId);
   const total = appointments.reduce((sum, item) => sum + item.price, 0);
   const existingPayments = appointments.flatMap((appointment) =>
@@ -195,14 +196,59 @@ function GroupCommandForm({ appointments }: { appointments: Appointment[] }) {
     setNewPayments([]);
     closeEditor();
   };
+  const printReceipt = () => {
+    const popup = window.open("", "_blank", "width=480,height=720");
+    if (!popup) {
+      window.alert("Permita a abertura de janelas pop-up para imprimir o comprovante.");
+      return;
+    }
+    const escapeHtml = (value: string) =>
+      value.replace(/[&<>"']/g, (character) => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+      })[character] ?? character);
+    const rows = appointments.flatMap((appointment) => {
+      const serviceRows = appointmentServiceIds(appointment).map((serviceId, index) => {
+        const name = data.services.find((item) => item.id === serviceId)?.name ?? "Serviço";
+        const value = appointment.servicePrices?.[index] ?? data.services.find((item) => item.id === serviceId)?.price ?? 0;
+        return `<tr><td>${escapeHtml(name)}</td><td>${escapeHtml(data.professionals.find((item) => item.id === appointment.professionalId)?.name ?? "Profissional")}</td><td>${money(value)}</td></tr>`;
+      });
+      const productRows = (appointment.products ?? []).map((item) =>
+        `<tr><td>${escapeHtml(data.products.find((product) => product.id === item.productId)?.name ?? "Produto")} × ${item.quantity}</td><td>${escapeHtml(data.professionals.find((person) => person.id === appointment.professionalId)?.name ?? "Profissional")}</td><td>${money(item.quantity * item.unitPrice)}</td></tr>`,
+      );
+      return [
+        `<tr class="appointment"><td colspan="3">${dateLabel(appointment.date)} às ${escapeHtml(appointment.time)}</td></tr>`,
+        ...serviceRows,
+        ...productRows,
+      ];
+    }).join("");
+    const payments = [...existingPayments, ...newPayments.filter((payment) => payment.amount > 0)]
+      .map((payment) => `<li><span>${escapeHtml(payment.method)}</span><strong>${money(payment.amount)}</strong></li>`)
+      .join("");
+    popup.document.open();
+    popup.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Comprovante · ${escapeHtml(client?.name ?? "Cliente")}</title><style>
+      *{box-sizing:border-box}body{font:14px Arial,sans-serif;color:#292622;margin:0 auto;padding:24px;max-width:560px}
+      h1{font-size:20px;margin:0 0 4px}p{color:#68635d;margin:5px 0 16px}.brand{border-bottom:1px solid #ddd;padding-bottom:14px;margin-bottom:14px}
+      table{width:100%;border-collapse:collapse;font-size:12px}th,td{text-align:left;border-bottom:1px solid #e5e2dd;padding:8px 4px}th:last-child,td:last-child{text-align:right}
+      .appointment td{background:#f5f2ed;font-weight:bold;padding-top:11px}.summary{border-top:1px solid #ccc;margin-top:14px;padding-top:12px}
+      ul{list-style:none;padding:0;margin:8px 0}li,.total{display:flex;justify-content:space-between;padding:5px 0}.total{font-size:16px;font-weight:bold;border-top:1px solid #ddd;margin-top:10px;padding-top:12px}
+      .foot{font-size:11px;margin-top:18px}@media print{body{padding:0}}
+    </style></head><body><div class="brand"><h1>Comanda do dia</h1><p>${escapeHtml(client?.name ?? "Cliente")} · ${dateLabel(appointments[0]?.date ?? "")}</p></div>
+      <table><thead><tr><th>Serviço / produto</th><th>Profissional</th><th>Valor</th></tr></thead><tbody>${rows}</tbody></table>
+      <div class="summary"><div class="total"><span>Total da comanda</span><span>${money(total)}</span></div><p>Pagamentos registrados nesta comanda:</p><ul>${payments || "<li>Nenhum pagamento registrado</li>"}</ul>
+      <div class="total"><span>Falta receber</span><span>${money(balanceDue)}</span></div><p>Troco: ${money(changeDue)}</p></div>
+      <p class="foot">Comprovante informativo · ${new Date().toLocaleString("pt-BR")}</p><script>window.onload=()=>{window.print();window.onafterprint=()=>window.close()}</script></body></html>`);
+    popup.document.close();
+  };
   const finalize = () => {
-    if (!canFinalize || unavailableStock || allCompleted) return;
+    if (!canFinalize || unavailableStock || allCompleted || finalizing) return;
     confirm({
       title: "Finalizar comanda conjunta?",
       description: `Serão finalizados ${appointments.length} atendimentos de ${client?.name ?? "esta cliente"}, totalizando ${money(total)}. Os pagamentos informados serão distribuídos entre os atendimentos e lançados no financeiro.`,
       action: "Finalizar todos",
       onConfirm: () => {
-        update(
+        if (finalizing) return;
+        setFinalizing(true);
+        const saved = update(
           (current) =>
             appointments.reduce(
               (next, appointment) =>
@@ -213,7 +259,8 @@ function GroupCommandForm({ appointments }: { appointments: Appointment[] }) {
             ),
           "Todos os atendimentos da comanda foram finalizados.",
         );
-        closeEditor();
+        if (saved) closeEditor();
+        else setFinalizing(false);
       },
     });
   };
@@ -390,11 +437,12 @@ function GroupCommandForm({ appointments }: { appointments: Appointment[] }) {
       {!canFinalize && !allCompleted && <p className="text-sm text-muted-foreground">Para finalizar todos os atendimentos, é necessário ter acesso ao financeiro{needsInventory ? " e ao estoque" : ""}.</p>}
       {allCompleted && <p className="text-sm text-muted-foreground">Todos os atendimentos já foram finalizados.</p>}
       <DialogFooter className="flex-wrap">
+        <Button variant="outline" onClick={printReceipt}><Printer /> Imprimir comprovante</Button>
         <Button variant="outline" onClick={closeEditor}>Fechar</Button>
         {tab === "payment" && canCharge && newPayments.some((item) => item.amount > 0) && (
           <Button variant="secondary" onClick={savePayments}>Confirmar pagamentos</Button>
         )}
-        <Button onClick={finalize} disabled={!canFinalize || Boolean(unavailableStock) || allCompleted}><Check /> Finalizar todos</Button>
+        <Button onClick={finalize} disabled={!canFinalize || Boolean(unavailableStock) || allCompleted || finalizing}><Check /> {finalizing ? "Finalizando…" : "Finalizar todos"}</Button>
       </DialogFooter>
     </>
   );
