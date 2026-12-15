@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { useAuth } from "./auth-context";
-import { createDemo } from "./demo";
+import { createEmptyWorkspace } from "./demo";
 import {
   completeAppointment,
   conflictingAppointment,
@@ -40,12 +40,12 @@ interface CharmContextValue {
   confirmation: Confirmation | null;
   confirm: (value: Confirmation) => void;
   closeConfirmation: () => void;
-  reset: () => void;
+  clearWorkspace: () => void;
 }
 const CharmContext = createContext<CharmContextValue | null>(null);
 export function CharmProvider({ children }: { children: ReactNode }) {
   const auth = useAuth();
-  const [data, setData] = useState<CharmData>(() => createDemo());
+  const [data, setData] = useState<CharmData>(() => createEmptyWorkspace());
   const dataRef = useRef(data);
   const [today, setToday] = useState("2026-12-02");
   const [ready, setReady] = useState(false);
@@ -62,14 +62,12 @@ export function CharmProvider({ children }: { children: ReactNode }) {
     const day = localDay();
     setToday(day);
     try {
-      const loaded = localRepository.read() ?? createDemo(day);
+      const loaded = localRepository.read() ?? createEmptyWorkspace();
       dataRef.current = loaded;
       setData(loaded);
     } catch {
-      toast.error(
-        "Não foi possível ler os dados salvos. Os dados de demonstração foram carregados.",
-      );
-      const loaded = createDemo(day);
+      toast.error("Não foi possível ler os dados salvos. Um espaço vazio foi carregado.");
+      const loaded = createEmptyWorkspace();
       dataRef.current = loaded;
       setData(loaded);
     }
@@ -309,15 +307,16 @@ export function CharmProvider({ children }: { children: ReactNode }) {
     }
     const success = update(
       (current) => {
-        const commissionBase = { ...appointment };
-        delete commissionBase.commissionAmount;
         const savedAppointment =
           previous?.status === "concluido" &&
           appointment.status === "concluido" &&
           commissionInputsChanged
             ? {
                 ...appointment,
-                commissionAmount: appointmentCommission(commissionBase, current),
+                commissionAmount: appointmentCommission(
+                  { ...appointment, commissionAmount: undefined },
+                  current,
+                ),
               }
             : appointment;
         const changes: string[] = [];
@@ -530,8 +529,8 @@ export function CharmProvider({ children }: { children: ReactNode }) {
         confirmation,
         confirm: setConfirmation,
         closeConfirmation: () => setConfirmation(null),
-        reset: () => {
-          update(() => createDemo(today), "Dados de demonstração restaurados.");
+        clearWorkspace: () => {
+          update(() => createEmptyWorkspace(), "Os dados do salão foram removidos.");
         },
       }}
     >
