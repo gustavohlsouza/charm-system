@@ -21,7 +21,7 @@ export interface SupabaseSession {
 export interface SalonMembership {
   salon_id: string;
   salon_name: string;
-  role: "manager" | "supervisor" | "professional";
+  role: "manager" | "supervisor" | "receptionist" | "professional";
   permissions: Record<string, boolean>;
   professional_id: string | null;
 }
