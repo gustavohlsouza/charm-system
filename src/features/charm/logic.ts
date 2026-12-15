@@ -208,6 +208,10 @@ export function availableAppointmentSlots(
     return slots;
   });
 }
+export function professionalCommissionRate(professional: Professional, serviceId: string) {
+  const serviceRate = professional.commissionByService?.[serviceId] ?? 0;
+  return serviceRate > 0 ? serviceRate : professional.commission;
+}
 export function appointmentCommissionBreakdown(appointment: Appointment, data: CharmData) {
   const serviceIds = appointmentServiceIds(appointment);
   const catalogValues = serviceIds.map((id) => data.services.find((service) => service.id === id)?.price ?? 0);
@@ -232,7 +236,7 @@ export function appointmentCommissionBreakdown(appointment: Appointment, data: C
     const service = data.services.find((item) => item.id === serviceId);
     const base = values[index] ?? 0;
     const share = gross > 0 ? base / gross : 0;
-    const rate = professional?.commissionByService?.[serviceId] ?? professional?.commission ?? 0;
+    const rate = professional ? professionalCommissionRate(professional, serviceId) : 0;
     const adjustedValue = Math.max(0, base - discount * share + manualAdjustment * share);
     return {
       serviceId,
