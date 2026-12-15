@@ -8,7 +8,7 @@ import { useAuth } from "@/features/charm/auth-context";
 import { useCharm } from "@/features/charm/store";
 import { charmAuth } from "@/features/charm/supabase-client";
 
-type Role = "manager" | "supervisor" | "professional";
+type Role = "manager" | "supervisor" | "receptionist" | "professional";
 type Member = {
   member_id: string;
   email: string;
@@ -44,6 +44,18 @@ const defaults: Record<Role, Record<string, boolean>> = {
     reports: true,
     settings: false,
   },
+  receptionist: {
+    dashboard: true,
+    agenda: true,
+    clients: true,
+    team: false,
+    services: false,
+    inventory: false,
+    finance: false,
+    reports: false,
+    settings: false,
+    access: false,
+  },
   professional: {
     dashboard: true,
     agenda: true,
@@ -59,6 +71,7 @@ const defaults: Record<Role, Record<string, boolean>> = {
 const roleLabels: Record<Role, string> = {
   manager: "Gerência",
   supervisor: "Supervisão",
+  receptionist: "Recepcionista",
   professional: "Profissional",
 };
 function permissionsFor(role: Role, overrides?: Record<string, boolean>) {
@@ -119,7 +132,7 @@ export function UserManagementPage() {
         displayName,
         role,
         permissions,
-        professionalId: professionalId || null,
+        professionalId: role === "professional" ? professionalId || null : null,
       });
       toast.success(
         result.invited ? `Convite enviado para ${email}.` : `${email} recebeu acesso ao salão.`,
@@ -267,7 +280,7 @@ export function UserManagementPage() {
           <div className="user-empty">
             <UserRound />
             <strong>Nenhum usuário adicional</strong>
-            <span>Convide supervisores e profissionais pelo formulário acima.</span>
+            <span>Convide recepcionistas, supervisores e profissionais pelo formulário acima.</span>
           </div>
         )}
       </Panel>
@@ -328,9 +341,12 @@ function MemberCard({
   const [status, setStatus] = useState<"active" | "disabled">(
     member.status === "disabled" ? "disabled" : "active",
   );
+  const [professionalId, setProfessionalId] = useState(member.professional_id ?? "");
+  const { data } = useCharm();
   const changeRole = (next: Role) => {
     setRole(next);
     setPermissions(permissionsFor(next));
+    if (next !== "professional") setProfessionalId("");
   };
   const canSave = member.status !== "invited";
   return (
@@ -392,6 +408,23 @@ function MemberCard({
                 <option value="disabled">Desativado</option>
               </select>
             </label>
+            {role === "professional" && (
+              <label>
+                Vincular à profissional
+                <select
+                  className="form-select"
+                  value={professionalId}
+                  onChange={(event) => setProfessionalId(event.target.value)}
+                >
+                  <option value="">Sem vínculo</option>
+                  {data.professionals.map((person) => (
+                    <option key={person.id} value={person.id}>
+                      {person.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
           </div>
           <PermissionEditor value={permissions} onChange={setPermissions} />
           <div className="user-member-save">
@@ -399,7 +432,7 @@ function MemberCard({
               type="button"
               size="sm"
               disabled={saving}
-              onClick={() => void onSave(member, { role, permissions, status })}
+              onClick={() => void onSave(member, { role, permissions, status, professional_id: role === "professional" ? professionalId || null : null })}
             >
               {saving ? <LoaderCircle className="animate-spin" /> : <Save />} Salvar permissões
             </Button>
