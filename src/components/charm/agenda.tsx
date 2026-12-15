@@ -20,6 +20,7 @@ import {
   appointmentServiceNames,
   appointmentReminderHref,
   waitingListContactHref,
+  availableAppointmentSlots,
 } from "@/features/charm/logic";
 import { PageHeading, Panel, AppointmentTable, Avatar } from "./shared";
 import type { Appointment } from "@/features/charm/types";
@@ -337,6 +338,23 @@ export function AgendaPage({ initialDate }: { initialDate?: string }) {
             {data.waitingList.map((item) => {
               const client = data.clients.find((entry) => entry.id === item.clientId);
               const service = data.services.find((entry) => entry.id === item.serviceId);
+              const suggestedSlots =
+                service && item.preferredDate >= today
+                  ? availableAppointmentSlots(
+                      item.preferredDate,
+                      service.duration,
+                      data.professionals,
+                      data.appointments,
+                    ).slice(0, 3)
+                  : [];
+              const contactHref = client
+                ? waitingListContactHref(
+                    client.phone,
+                    client.name,
+                    data.salon.name,
+                    service?.name ?? "serviço",
+                  )
+                : "";
               return (
                 <div className="waiting-row" key={item.id}>
                   <div>
@@ -346,30 +364,56 @@ export function AgendaPage({ initialDate }: { initialDate?: string }) {
                       {dateLabel(item.preferredDate)}
                     </span>
                   </div>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={!client}
-                    onClick={() => {
-                      openEditor({
-                        kind: "appointment",
-                        clientId: item.clientId,
-                        serviceId: item.serviceId,
-                        date: item.preferredDate,
-                      });
-                    }}
-                  >
-                    <CalendarDays /> Abrir agenda
-                  </Button>
-                  {client?.phone && (
+                  {suggestedSlots.length ? (
+                    <div
+                      className="waitlist-slot-list"
+                      aria-label="Horários compatíveis disponíveis"
+                    >
+                      {suggestedSlots.map(({ professional, time }) => (
+                        <Button
+                          key={`${professional.id}-${time}`}
+                          size="sm"
+                          variant="outline"
+                          disabled={!client}
+                          onClick={() =>
+                            openEditor({
+                              kind: "appointment",
+                              clientId: item.clientId,
+                              serviceId: item.serviceId,
+                              professionalId: professional.id,
+                              date: item.preferredDate,
+                              time,
+                            })
+                          }
+                        >
+                          <CalendarDays /> {time} · {professional.name.split(" ")[0]}
+                        </Button>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="waitlist-no-slot">
+                      <span>Sem sugestão livre para essa data.</span>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={!client}
+                        onClick={() =>
+                          openEditor({
+                            kind: "appointment",
+                            clientId: item.clientId,
+                            serviceId: item.serviceId,
+                            date: item.preferredDate,
+                          })
+                        }
+                      >
+                        <CalendarDays /> Escolher horário
+                      </Button>
+                    </div>
+                  )}
+                  {contactHref && (
                     <a
                       className="reminder-whatsapp"
-                      href={waitingListContactHref(
-                        client.phone,
-                        client.name,
-                        data.salon.name,
-                        service?.name ?? "serviço",
-                      )}
+                      href={contactHref}
                       target="_blank"
                       rel="noreferrer"
                     >
