@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
+import { useAuth } from "./auth-context";
 import { createDemo } from "./demo";
 import {
   completeAppointment,
@@ -11,6 +12,8 @@ import {
   serviceProductUsage,
 } from "./logic";
 import { localRepository } from "./storage";
+import { parseCharmData } from "./storage";
+import { charmAuth } from "./supabase-client";
 import type { Appointment, AppointmentSaveResult, CharmData, EditorState, Status } from "./types";
 interface Confirmation {
   title: string;
@@ -22,8 +25,12 @@ interface Confirmation {
 }
 interface CharmContextValue {
   data: CharmData;
+  permissions: Record<string, boolean>;
+  can: (permission: string) => boolean;
   today: string;
   ready: boolean;
+  syncStatus: "local" | "syncing" | "synced" | "error";
+  createRemoteWorkspace: () => Promise<void>;
   editor: EditorState | null;
   openEditor: (editor: EditorState) => void;
   closeEditor: () => void;
@@ -37,12 +44,20 @@ interface CharmContextValue {
 }
 const CharmContext = createContext<CharmContextValue | null>(null);
 export function CharmProvider({ children }: { children: ReactNode }) {
+  const auth = useAuth();
   const [data, setData] = useState<CharmData>(() => createDemo());
   const dataRef = useRef(data);
   const [today, setToday] = useState("2026-12-02");
   const [ready, setReady] = useState(false);
   const [editor, setEditor] = useState<EditorState | null>(null);
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
+  const [syncStatus, setSyncStatus] = useState<"local" | "syncing" | "synced" | "error">("local");
+  const versionRef = useRef<number | null>(null);
+  const remoteQueue = useRef<Promise<void>>(Promise.resolve());
+  const salonIdRef = useRef<string | null>(null);
+  const syncEpochRef = useRef(0);
+  const permissions = auth.currentMembership?.permissions ?? {};
+  const can = (permission: string) => Boolean(permissions[permission]);
   useEffect(() => {
     const day = localDay();
     setToday(day);
@@ -58,8 +73,54 @@ export function CharmProvider({ children }: { children: ReactNode }) {
       dataRef.current = loaded;
       setData(loaded);
     }
-    setReady(true);
-  }, []);
+    if (!auth.session || !auth.currentMembership) {
+      versionRef.current = null;
+      salonIdRef.current = null;
+      setSyncStatus("local");
+      setReady(true);
+      return;
+    }
+    const membership = auth.currentMembership;
+    salonIdRef.current = membership.salon_id;
+    syncEpochRef.current += 1;
+    versionRef.current = null;
+    setReady(false);
+    setSyncStatus("syncing");
+    void charmAuth
+      .rpc<{ version: number; data: unknown }>(
+        "get_salon_workspace",
+        { p_salon_id: membership.salon_id },
+        auth.session.access_token,
+      )
+      .then((workspace) => {
+        if (salonIdRef.current !== membership.salon_id) return;
+        const remoteData = parseCharmData(workspace.data);
+        versionRef.current = workspace.version;
+        dataRef.current = remoteData;
+        localRepository.write(remoteData);
+        setData(remoteData);
+        setSyncStatus("synced");
+      })
+      .catch((error: unknown) => {
+        if (salonIdRef.current !== membership.salon_id) return;
+        const message = error instanceof Error ? error.message : "Falha ao carregar o salão.";
+        setSyncStatus("error");
+        toast.error(`Não foi possível carregar os dados do Supabase: ${message}`);
+      })
+      .finally(() => {
+        if (salonIdRef.current === membership.salon_id) setReady(true);
+      });
+  }, [auth.session, auth.currentMembership]);
+  const createRemoteWorkspace = async () => {
+    if (!auth.session) throw new Error("Entre com seu e-mail para criar o salão.");
+    const local = localRepository.read() ?? dataRef.current;
+    await charmAuth.rpc<string>(
+      "create_salon_workspace",
+      { p_payload: local },
+      auth.session.access_token,
+    );
+    await auth.reloadMemberships();
+  };
   const update = (updater: (current: CharmData) => CharmData, message?: string) => {
     const previous = dataRef.current;
     const updated = updater(previous);
@@ -87,18 +148,96 @@ export function CharmProvider({ children }: { children: ReactNode }) {
         {
           id: crypto.randomUUID(),
           at: new Date().toISOString(),
-          actor: "Sessão local",
+          actor: auth.session?.user.email ?? "Sessão local",
           action: message ?? "Dados atualizados",
           areas: areas.map((key) => areaNames[key] ?? String(key)),
         },
         ...(updated.auditLog ?? previous.auditLog ?? []),
       ].slice(0, 500),
     };
+    const permissionByKey: Partial<Record<keyof CharmData, string>> = {
+      clients: "clients",
+      professionals: "team",
+      services: "services",
+      appointments: "agenda",
+      transactions: "finance",
+      products: "inventory",
+      stockMovements: "inventory",
+      cashSessions: "finance",
+      suppliers: "inventory",
+      purchases: "inventory",
+      commissionPayments: "finance",
+      waitingList: "agenda",
+      salon: "settings",
+    };
+    if (auth.session && auth.currentMembership) {
+      if (syncStatus === "error" || versionRef.current === null) {
+        toast.error("Aguarde a sincronização do salão antes de salvar.");
+        return false;
+      }
+      const denied = areas.find((key) => {
+        const permission = permissionByKey[key];
+        return permission && !can(permission);
+      });
+      if (denied) {
+        toast.error(`Seu acesso não permite alterar ${areaNames[denied] ?? String(denied)}.`);
+        return false;
+      }
+    }
     try {
       localRepository.write(next);
       dataRef.current = next;
       setData(next);
-      if (message) toast.success(message);
+      if (auth.session && auth.currentMembership) {
+        const membership = auth.currentMembership;
+        const token = auth.session.access_token;
+        const queuedEpoch = syncEpochRef.current;
+        setSyncStatus("syncing");
+        remoteQueue.current = remoteQueue.current
+          .catch(() => undefined)
+          .then(async () => {
+            if (salonIdRef.current !== membership.salon_id || queuedEpoch !== syncEpochRef.current)
+              return;
+            const currentVersion = versionRef.current;
+            if (currentVersion === null) throw new Error("Versão do salão indisponível.");
+            const nextVersion = await charmAuth.rpc<number>(
+              "save_salon_workspace",
+              {
+                p_salon_id: membership.salon_id,
+                p_expected_version: currentVersion,
+                p_payload: next,
+              },
+              token,
+            );
+            if (salonIdRef.current !== membership.salon_id) return;
+            versionRef.current = nextVersion;
+            setSyncStatus("synced");
+            if (message) toast.success(`${message} Sincronizado.`);
+          })
+          .catch(async (error: unknown) => {
+            if (salonIdRef.current !== membership.salon_id) return;
+            syncEpochRef.current += 1;
+            const messageText = error instanceof Error ? error.message : "Falha de sincronização.";
+            try {
+              const workspace = await charmAuth.rpc<{ version: number; data: unknown }>(
+                "get_salon_workspace",
+                { p_salon_id: membership.salon_id },
+                token,
+              );
+              const remoteData = parseCharmData(workspace.data);
+              versionRef.current = workspace.version;
+              dataRef.current = remoteData;
+              localRepository.write(remoteData);
+              setData(remoteData);
+              setSyncStatus("synced");
+            } catch {
+              setSyncStatus("error");
+            }
+            toast.error(
+              `A alteração não foi sincronizada e os dados foram atualizados do servidor: ${messageText}`,
+            );
+          });
+      } else if (message) toast.success(message);
       return true;
     } catch {
       toast.error(
@@ -377,8 +516,12 @@ export function CharmProvider({ children }: { children: ReactNode }) {
     <CharmContext.Provider
       value={{
         data,
+        permissions,
+        can,
         today,
         ready,
+        syncStatus,
+        createRemoteWorkspace,
         editor,
         openEditor: setEditor,
         closeEditor: () => setEditor(null),
