@@ -20,13 +20,6 @@ as $$
     end;
 $$;
 
-alter table public.salon_members
-  add constraint salon_members_permissions_valid_check
-    check (public.valid_charm_permissions(permissions));
-alter table public.salon_invites
-  add constraint salon_invites_permissions_valid_check
-    check (public.valid_charm_permissions(permissions));
-
 create or replace function public.effective_salon_permissions(p_salon_id uuid)
 returns jsonb
 language sql
