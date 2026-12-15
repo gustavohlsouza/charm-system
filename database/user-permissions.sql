@@ -404,13 +404,15 @@ begin
           ) as item
         )
       end,
-      'auditLog', case when coalesce((v_permissions ->> 'agenda')::boolean, false)
-        or coalesce((v_permissions ->> 'clients')::boolean, false)
-        or coalesce((v_permissions ->> 'team')::boolean, false)
-        or coalesce((v_permissions ->> 'services')::boolean, false)
-        or coalesce((v_permissions ->> 'inventory')::boolean, false)
-        or coalesce((v_permissions ->> 'finance')::boolean, false)
-        or coalesce((v_permissions ->> 'settings')::boolean, false) then p_payload -> 'auditLog' else v_current -> 'auditLog' end,
+      'auditLog', case when v_role = 'professional' then v_current -> 'auditLog'
+        when coalesce((v_permissions ->> 'agenda')::boolean, false)
+          or coalesce((v_permissions ->> 'clients')::boolean, false)
+          or coalesce((v_permissions ->> 'team')::boolean, false)
+          or coalesce((v_permissions ->> 'services')::boolean, false)
+          or coalesce((v_permissions ->> 'inventory')::boolean, false)
+          or coalesce((v_permissions ->> 'finance')::boolean, false)
+          or coalesce((v_permissions ->> 'settings')::boolean, false) then p_payload -> 'auditLog'
+        else v_current -> 'auditLog' end,
       'waitingList', case when v_role = 'professional' or not coalesce((v_permissions ->> 'agenda')::boolean, false) then v_current -> 'waitingList' else p_payload -> 'waitingList' end,
       'salon', case when coalesce((v_permissions ->> 'settings')::boolean, false) then p_payload -> 'salon' else v_current -> 'salon' end
     );
