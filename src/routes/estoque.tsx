@@ -21,7 +21,7 @@ export const Route = createFileRoute("/estoque")({
 });
 
 function StockPage() {
-  const { data, update } = useCharm();
+  const { data, update, confirm, today } = useCharm();
   const [query, setQuery] = useState("");
   const [name, setName] = useState("");
   const [category, setCategory] = useState("");
@@ -42,7 +42,33 @@ function StockPage() {
   const products = (data.products ?? []).filter((p) =>
     `${p.name} ${p.category}`.toLowerCase().includes(query.toLowerCase()),
   );
-  const low = products.filter((p) => p.quantity <= p.minimum).length;
+  const windowStart = new Date(`${today}T12:00:00`);
+  windowStart.setDate(windowStart.getDate() - 29);
+  const startDay = localDay(windowStart);
+  const restockSuggestions = (data.products ?? [])
+    .map((product) => {
+      const consumed = (data.stockMovements ?? [])
+        .filter(
+          (item) =>
+            item.productId === product.id &&
+            item.type === "saida" &&
+            item.date >= startDay &&
+            item.date <= today,
+        )
+        .reduce((sum, item) => sum + item.quantity, 0);
+      const averageDaily = consumed / 30;
+      const daysLeft = averageDaily > 0 ? product.quantity / averageDaily : null;
+      const needsRestock =
+        product.quantity <= product.minimum || (daysLeft !== null && daysLeft <= 7);
+      const suggested = Math.max(
+        1,
+        Math.ceil(averageDaily * 30 + product.minimum - product.quantity),
+      );
+      return { product, consumed, averageDaily, daysLeft, needsRestock, suggested };
+    })
+    .filter((item) => item.needsRestock)
+    .sort((a, b) => (a.daysLeft ?? Infinity) - (b.daysLeft ?? Infinity));
+  const low = restockSuggestions.length;
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
     if (!name.trim()) return;
@@ -77,31 +103,42 @@ function StockPage() {
     const product = (data.products ?? []).find((p) => p.id === movement.id);
     const count = Math.max(1, Number(amount));
     if (!product || (movement.type === "saida" && count > product.quantity)) return;
-    update(
-      (current) => ({
-        ...current,
-        products: current.products.map((p) =>
-          p.id === movement.id
-            ? { ...p, quantity: p.quantity + (movement.type === "entrada" ? count : -count) }
-            : p,
-        ),
-        stockMovements: [
-          {
-            id: crypto.randomUUID(),
-            productId: movement.id,
-            type: movement.type,
-            quantity: count,
-            date: localDay(),
-            reason: movement.type === "entrada" ? "Reposição" : "Uso interno",
-          },
-          ...(current.stockMovements ?? []),
-        ],
-      }),
-      movement.type === "entrada"
-        ? "Entrada de estoque registrada."
-        : "Saída de estoque registrada.",
-    );
-    setMovement(null);
+    const applyMovement = () => {
+      const saved = update(
+        (current) => ({
+          ...current,
+          products: current.products.map((p) =>
+            p.id === movement.id
+              ? { ...p, quantity: p.quantity + (movement.type === "entrada" ? count : -count) }
+              : p,
+          ),
+          stockMovements: [
+            {
+              id: crypto.randomUUID(),
+              productId: movement.id,
+              type: movement.type,
+              quantity: count,
+              date: localDay(),
+              reason: movement.type === "entrada" ? "Reposição" : "Uso interno",
+            },
+            ...(current.stockMovements ?? []),
+          ],
+        }),
+        movement.type === "entrada"
+          ? "Entrada de estoque registrada."
+          : "Saída de estoque registrada.",
+      );
+      if (saved) setMovement(null);
+    };
+    if (movement.type === "saida") {
+      confirm({
+        title: "Confirmar saída de estoque?",
+        description: `Registrar a saída de ${count} unidade(s) de ${product.name}? O saldo ficará em ${product.quantity - count}.`,
+        action: "Registrar saída",
+        destructive: true,
+        onConfirm: applyMovement,
+      });
+    } else applyMovement();
   };
   const saveSupplier = (event: React.FormEvent) => {
     event.preventDefault();
@@ -208,6 +245,51 @@ function StockPage() {
           </strong>
         </div>
       </div>
+      {restockSuggestions.length > 0 && (
+        <Panel
+          title="Sugestões de reposição"
+          subtitle="Estimativa com base nas saídas registradas nos últimos 30 dias."
+        >
+          <div className="restock-list">
+            {restockSuggestions.map(({ product, consumed, averageDaily, daysLeft, suggested }) => (
+              <article className="restock-row" key={product.id}>
+                <div>
+                  <strong>{product.name}</strong>
+                  <p>
+                    {product.quantity} em estoque · mínimo {product.minimum} · média de uso{" "}
+                    {averageDaily.toFixed(1)}/dia
+                  </p>
+                </div>
+                <div className="restock-meta">
+                  <span>
+                    {daysLeft === null ? "Sem histórico" : `${Math.floor(daysLeft)} dias estimados`}
+                  </span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setPurchaseProduct(product.id);
+                      setPurchaseQuantity(String(suggested));
+                      setPurchaseCost(String(product.cost));
+                      document
+                        .getElementById("purchase-panel")
+                        ?.scrollIntoView({ behavior: "smooth" });
+                    }}
+                  >
+                    Repor {suggested}
+                  </Button>
+                </div>
+                {consumed === 0 && (
+                  <span className="text-xs text-muted-foreground">
+                    Sugestão baseada no estoque mínimo.
+                  </span>
+                )}
+              </article>
+            ))}
+          </div>
+        </Panel>
+      )}
       <Panel
         title="Produtos"
         subtitle="Cadastre itens e registre entradas ou saídas."
@@ -354,7 +436,7 @@ function StockPage() {
           </Button>
         </form>
       </Panel>
-      <div className="supplier-purchase-grid">
+      <div className="supplier-purchase-grid" id="purchase-panel">
         <Panel title="Fornecedores" subtitle={`${data.suppliers?.length ?? 0} cadastrados`}>
           <form className="supplier-form" onSubmit={saveSupplier}>
             <label>
@@ -595,4 +677,3 @@ function StockPage() {
     </>
   );
 }
-

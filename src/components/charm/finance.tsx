@@ -116,22 +116,30 @@ export function FinancePage() {
   const closeCash = (event: React.FormEvent) => {
     event.preventDefault();
     if (!activeCash) return;
-    update(
-      (current) => ({
-        ...current,
-        cashSessions: current.cashSessions.map((session) =>
-          session.id === activeCash.id
-            ? {
-                ...session,
-                status: "fechado",
-                closedAt: new Date().toISOString(),
-                closingBalance: Math.max(0, Number(countedCash)),
-              }
-            : session,
+    const counted = Math.max(0, Number(countedCash));
+    const difference = counted - expectedCash;
+    confirm({
+      title: "Fechar o caixa?",
+      description: `Saldo esperado: ${money(expectedCash)}. Valor contado: ${money(counted)}. Diferença: ${money(difference)}. Após fechar, esta sessão não poderá receber novos movimentos.`,
+      action: "Fechar caixa",
+      onConfirm: () =>
+        update(
+          (current) => ({
+            ...current,
+            cashSessions: current.cashSessions.map((session) =>
+              session.id === activeCash.id
+                ? {
+                    ...session,
+                    status: "fechado",
+                    closedAt: new Date().toISOString(),
+                    closingBalance: counted,
+                  }
+                : session,
+            ),
+          }),
+          `Caixa fechado. Diferença: ${money(difference)}.`,
         ),
-      }),
-      `Caixa fechado. Diferença: ${money(Number(countedCash) - expectedCash)}.`,
-    );
+    });
   };
   return (
     <>
@@ -552,4 +560,3 @@ export function FinancePage() {
     </>
   );
 }
-

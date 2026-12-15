@@ -61,7 +61,39 @@ export function CharmProvider({ children }: { children: ReactNode }) {
     setReady(true);
   }, []);
   const update = (updater: (current: CharmData) => CharmData, message?: string) => {
-    const next = updater(dataRef.current);
+    const previous = dataRef.current;
+    const updated = updater(previous);
+    const areas = (Object.keys(previous) as (keyof CharmData)[]).filter(
+      (key) => key !== "auditLog" && JSON.stringify(previous[key]) !== JSON.stringify(updated[key]),
+    );
+    const areaNames: Partial<Record<keyof CharmData, string>> = {
+      clients: "Clientes",
+      professionals: "Equipe",
+      services: "Serviços",
+      appointments: "Agenda e comandas",
+      transactions: "Financeiro",
+      products: "Estoque",
+      stockMovements: "Movimentações de estoque",
+      cashSessions: "Caixa",
+      suppliers: "Fornecedores",
+      purchases: "Compras",
+      commissionPayments: "Comissões",
+      waitingList: "Lista de espera",
+      salon: "Configurações do salão",
+    };
+    const next: CharmData = {
+      ...updated,
+      auditLog: [
+        {
+          id: crypto.randomUUID(),
+          at: new Date().toISOString(),
+          actor: "Sessão local",
+          action: message ?? "Dados atualizados",
+          areas: areas.map((key) => areaNames[key] ?? String(key)),
+        },
+        ...(updated.auditLog ?? previous.auditLog ?? []),
+      ].slice(0, 500),
+    };
     try {
       localRepository.write(next);
       dataRef.current = next;

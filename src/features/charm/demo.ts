@@ -252,6 +252,7 @@ export function createDemo(today = "2026-12-02"): CharmData {
     ],
     purchases: [],
     commissionPayments: [],
+    auditLog: [],
     waitingList: [],
   };
   const current: Appointment[] = [

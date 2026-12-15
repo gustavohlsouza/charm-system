@@ -219,8 +219,7 @@ export function appointmentCommission(appointment: Appointment, data: CharmData)
     0,
   );
   const gross = serviceGross + productGross;
-  const serviceDiscount =
-    gross > 0 ? (Math.min(appointment.discount ?? 0, gross) * serviceGross) / gross : 0;
+  const discount = Math.min(appointment.discount ?? 0, gross);
   const expectedTotal =
     Math.max(0, gross - Math.min(appointment.discount ?? 0, gross)) + (appointment.surcharge ?? 0);
   const manualAdjustment = appointment.price - expectedTotal;
@@ -229,12 +228,9 @@ export function appointmentCommission(appointment: Appointment, data: CharmData)
   if (appointment.commissionAmount !== undefined) return appointment.commissionAmount;
   return values.reduce((sum, value, index) => {
     const serviceId = serviceIds[index] ?? "";
-    const share = serviceGross > 0 ? value / serviceGross : 0;
+    const share = gross > 0 ? value / gross : 0;
     const rate = professional.commissionByService?.[serviceId] ?? professional.commission;
-    const adjustedServiceValue = Math.max(
-      0,
-      value - serviceDiscount * share + manualAdjustment * share,
-    );
+    const adjustedServiceValue = Math.max(0, value - discount * share + manualAdjustment * share);
     return sum + (adjustedServiceValue * rate) / 100;
   }, 0);
 }
@@ -612,6 +608,31 @@ export function periodTotals(data: CharmData, start: string, end: string) {
     return sum + appointmentCommission(item, data);
   }, 0);
   return { income, expenses, balance: income - expenses, commissions, completed };
+}
+export function commissionLedger(
+  data: CharmData,
+  professionalId: string,
+  start: string,
+  end: string,
+) {
+  const earned = data.appointments
+    .filter(
+      (item) =>
+        item.status === "concluido" &&
+        item.professionalId === professionalId &&
+        item.date >= start &&
+        item.date <= end,
+    )
+    .reduce((sum, item) => sum + appointmentCommission(item, data), 0);
+  const paid = (data.commissionPayments ?? [])
+    .filter(
+      (item) =>
+        item.professionalId === professionalId &&
+        item.periodStart === start &&
+        item.periodEnd === end,
+    )
+    .reduce((sum, item) => sum + item.amount, 0);
+  return { earned, paid, balance: Math.max(0, earned - paid) };
 }
 export const monthRange = (day: string) => {
   const date = parseDay(day);

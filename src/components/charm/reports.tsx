@@ -20,6 +20,7 @@ import {
   dateLabel,
   appointmentServiceIds,
   appointmentCommission,
+  commissionLedger,
   serviceProductUsage,
   clientFollowupHref,
   professionalAvailableMinutes,
@@ -27,7 +28,7 @@ import {
 import { PageHeading, Panel, StatCard, Field, EmptyState, Avatar } from "./shared";
 import { RevenueChart, RankingChart } from "./charts";
 export function ReportsPage() {
-  const { data, today, update } = useCharm();
+  const { data, today, update, confirm } = useCharm();
   const defaults = monthRange(today);
   const [startValue, setStart] = useState<string | null>(null);
   const [endValue, setEnd] = useState<string | null>(null);
@@ -150,18 +151,7 @@ export function ReportsPage() {
     }))
     .sort((a, b) => b.profit - a.profit);
   const commissionRows = data.professionals.map((professional) => {
-    const earned = periodAppointments
-      .filter((item) => item.status === "concluido" && item.professionalId === professional.id)
-      .reduce((sum, item) => sum + appointmentCommission(item, data), 0);
-    const paid = (data.commissionPayments ?? [])
-      .filter(
-        (item) =>
-          item.professionalId === professional.id &&
-          item.periodStart === start &&
-          item.periodEnd === end,
-      )
-      .reduce((sum, item) => sum + item.amount, 0);
-    return { professional, earned, paid, balance: Math.max(0, earned - paid) };
+    return { professional, ...commissionLedger(data, professional.id, start, end) };
   });
   const exportCsv = () => {
     const quote = (value: unknown) => `"${String(value ?? "").replaceAll('"', '""')}"`;
@@ -555,40 +545,48 @@ export function ReportsPage() {
                             if (!Number.isFinite(value) || value <= 0 || value > balance) return;
                             const paymentId = crypto.randomUUID();
                             const note = `Repasse da comissão de ${dateLabel(start)} a ${dateLabel(end)}`;
-                            const saved = update(
-                              (current) => ({
-                                ...current,
-                                commissionPayments: [
-                                  ...(current.commissionPayments ?? []),
-                                  {
-                                    id: paymentId,
-                                    professionalId: professional.id,
-                                    amount: value,
-                                    date: today,
-                                    periodStart: start,
-                                    periodEnd: end,
-                                    note,
-                                  },
-                                ],
-                                transactions: [
-                                  {
-                                    id: paymentId,
-                                    type: "despesa",
-                                    description: `Repasse · ${professional.name}`,
-                                    category: "Comissões",
-                                    amount: value,
-                                    date: today,
-                                    payment: "Transferência",
-                                    professionalId: professional.id,
-                                    commissionPeriodStart: start,
-                                    commissionPeriodEnd: end,
-                                  },
-                                  ...current.transactions,
-                                ],
-                              }),
-                              "Repasse de comissão registrado.",
-                            );
-                            if (saved) setPayoutAmounts((current) => ({ ...current, [key]: "" }));
+                            confirm({
+                              title: "Confirmar repasse de comissão?",
+                              description: `Registrar ${money(value)} para ${professional.name} no período de ${dateLabel(start)} a ${dateLabel(end)}. O valor também será lançado como despesa no financeiro.`,
+                              action: "Registrar repasse",
+                              onConfirm: () => {
+                                const saved = update(
+                                  (current) => ({
+                                    ...current,
+                                    commissionPayments: [
+                                      ...(current.commissionPayments ?? []),
+                                      {
+                                        id: paymentId,
+                                        professionalId: professional.id,
+                                        amount: value,
+                                        date: today,
+                                        periodStart: start,
+                                        periodEnd: end,
+                                        note,
+                                      },
+                                    ],
+                                    transactions: [
+                                      {
+                                        id: paymentId,
+                                        type: "despesa",
+                                        description: `Repasse · ${professional.name}`,
+                                        category: "Comissões",
+                                        amount: value,
+                                        date: today,
+                                        payment: "Transferência",
+                                        professionalId: professional.id,
+                                        commissionPeriodStart: start,
+                                        commissionPeriodEnd: end,
+                                      },
+                                      ...current.transactions,
+                                    ],
+                                  }),
+                                  "Repasse de comissão registrado.",
+                                );
+                                if (saved)
+                                  setPayoutAmounts((current) => ({ ...current, [key]: "" }));
+                              },
+                            });
                           }}
                         >
                           <input

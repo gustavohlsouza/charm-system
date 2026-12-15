@@ -2510,6 +2510,55 @@ button {
     width: 125px;
   }
 }
+
+.restock-list,
+.audit-list {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+}
+.restock-row,
+.audit-entry {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 13px 15px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--background) 82%, var(--muted));
+}
+.restock-row p,
+.audit-entry p {
+  margin-top: 4px;
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+.restock-meta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.audit-entry time {
+  color: var(--muted-foreground);
+  font-size: 12px;
+  white-space: nowrap;
+}
+@media (max-width: 600px) {
+  .restock-row,
+  .audit-entry {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .restock-meta {
+    width: 100%;
+    justify-content: space-between;
+  }
+}
 .cash-session-summary {
   display: grid;
   grid-template-columns: 1fr auto;

@@ -178,8 +178,16 @@ export interface CharmData {
   suppliers: Supplier[];
   purchases: ProductPurchase[];
   commissionPayments: CommissionPayment[];
+  auditLog: AuditEntry[];
   waitingList: WaitingClient[];
   salon: Salon;
+}
+export interface AuditEntry {
+  id: string;
+  at: string;
+  actor: string;
+  action: string;
+  areas: string[];
 }
 export type EditorKind = "appointment" | "client" | "professional" | "service" | "transaction";
 export interface EditorState {

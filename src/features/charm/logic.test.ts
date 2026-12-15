@@ -4,6 +4,8 @@ import {
   conflictingAppointment,
   periodTotals,
   serviceProductUsage,
+  appointmentCommission,
+  commissionLedger,
 } from "./logic";
 import { createDemo } from "./demo";
 import type { Appointment } from "./types";
@@ -110,6 +112,44 @@ describe("Completed appointments and finance", () => {
     const totals = periodTotals(data, "2026-12-02", "2026-12-02");
     expect(totals.commissions).toBe(150 * 0.35 + 55 * 0.4);
   });
+  it("allocates discounts and manual total adjustments across service and retail lines proportionally", () => {
+    const data = createDemo("2026-12-02");
+    data.professionals = data.professionals.map((person) =>
+      person.id === "p1" ? { ...person, commission: 50 } : person,
+    );
+    const item = data.appointments.find((appointment) => appointment.id === "a1");
+    if (!item) throw new Error("Demo appointment a1 is required");
+    const adjusted = {
+      ...item,
+      servicePrices: [100],
+      products: [{ productId: "pr1", quantity: 1, unitPrice: 50 }],
+      discount: 15,
+      surcharge: 0,
+      price: 120,
+      commissionAmount: undefined,
+    };
+    expect(appointmentCommission(adjusted, data)).toBe(40);
+  });
+  it("subtracts partial commission payments from the selected earning period", () => {
+    const data = createDemo("2026-12-02");
+    data.appointments = data.appointments.filter((appointment) => appointment.id === "a1");
+    data.commissionPayments = [
+      {
+        id: "pay-1",
+        professionalId: "p1",
+        amount: 20,
+        date: "2026-12-10",
+        periodStart: "2026-12-01",
+        periodEnd: "2026-12-31",
+        note: "Adiantamento",
+      },
+    ];
+    expect(commissionLedger(data, "p1", "2026-12-01", "2026-12-31")).toMatchObject({
+      earned: 52.5,
+      paid: 20,
+      balance: 32.5,
+    });
+  });
   it("keeps a completed appointment's commission fixed when rates later change", () => {
     const data = createDemo("2026-12-02");
     const completed = completeAppointment(data, "a1", false);
@@ -141,7 +181,7 @@ describe("Completed appointments and finance", () => {
         : service,
     );
     expect(serviceProductUsage(["s1", "s1"], data)).toMatchObject([
-      { productId: "prod1", quantity: 1 },
+      { productId: "prod1", quantity: 1, unitPrice: 1 },
     ]);
   });
   it("deducts service product usage and saves the commission on completion", () => {

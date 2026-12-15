@@ -116,6 +116,39 @@ export function SettingsPage() {
         </p>
       </section>
       <section className="settings-section">
+        <div className="mb-4 flex items-center gap-3">
+          <span className="stat-icon color-terracotta">
+            <ShieldCheck />
+          </span>
+          <div>
+            <h2 className="text-base font-medium">Histórico de alterações</h2>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Até 500 ações recentes, sem armazenar valores pessoais das clientes.
+            </p>
+          </div>
+        </div>
+        {data.auditLog.length ? (
+          <div className="audit-list">
+            {data.auditLog.slice(0, 20).map((entry) => (
+              <article className="audit-entry" key={entry.id}>
+                <div>
+                  <strong>{entry.action}</strong>
+                  <p>{entry.areas.join(" · ") || "Sem alteração de área detectada"}</p>
+                </div>
+                <time dateTime={entry.at}>
+                  {new Date(entry.at).toLocaleString("pt-BR", {
+                    dateStyle: "short",
+                    timeStyle: "short",
+                  })}
+                </time>
+              </article>
+            ))}
+          </div>
+        ) : (
+          <p className="text-xs text-muted-foreground">As alterações salvas aparecerão aqui.</p>
+        )}
+      </section>
+      <section className="settings-section">
         <div className="mb-3 flex items-center gap-3">
           <span className="stat-icon color-blue">
             <ShieldCheck />
@@ -171,4 +204,3 @@ export function SettingsPage() {
     </>
   );
 }
-

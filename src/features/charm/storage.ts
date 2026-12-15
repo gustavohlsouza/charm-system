@@ -199,6 +199,17 @@ const schema = z.object({
       }),
     )
     .default([]),
+  auditLog: z
+    .array(
+      z.object({
+        id,
+        at: z.string(),
+        actor: z.string(),
+        action: z.string(),
+        areas: z.array(z.string()),
+      }),
+    )
+    .default([]),
   waitingList: z
     .array(
       z.object({
