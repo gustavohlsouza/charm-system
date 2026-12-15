@@ -14,6 +14,8 @@ describe("Charm navigation", () => {
     "/relatorios",
     "/conferencia",
     "/configuracoes",
+    "/login",
+    "/usuarios",
   ])("matches a page for %s", (path) => {
     const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
     const leaf = router.matchRoutes(path).at(-1);
