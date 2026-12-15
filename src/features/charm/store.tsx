@@ -149,7 +149,30 @@ export function CharmProvider({ children }: { children: ReactNode }) {
           id: crypto.randomUUID(),
           at: new Date().toISOString(),
           actor: auth.session?.user.email ?? "Sessão local",
-          action: message ?? "Dados atualizados",
+          action: (() => {
+            const commissionChanges = (updated.professionals ?? []).flatMap((nextProfessional) => {
+              const previousProfessional = previous.professionals.find((item) => item.id === nextProfessional.id);
+              if (!previousProfessional) return [];
+              const changes: string[] = [];
+              if (previousProfessional.commission !== nextProfessional.commission)
+                changes.push(`taxa padrão ${previousProfessional.commission}% → ${nextProfessional.commission}%`);
+              const serviceIds = new Set([
+                ...Object.keys(previousProfessional.commissionByService ?? {}),
+                ...Object.keys(nextProfessional.commissionByService ?? {}),
+              ]);
+              for (const serviceId of serviceIds) {
+                const before = previousProfessional.commissionByService?.[serviceId];
+                const after = nextProfessional.commissionByService?.[serviceId];
+                if (before === after) continue;
+                const serviceName = updated.services.find((item) => item.id === serviceId)?.name ?? "serviço";
+                changes.push(`${serviceName}: ${before ?? previousProfessional.commission}% → ${after ?? nextProfessional.commission}%`);
+              }
+              return changes.length ? [`${nextProfessional.name} — ${changes.join(", ")}`] : [];
+            });
+            return commissionChanges.length
+              ? `${message ?? "Dados atualizados"} · comissão alterada: ${commissionChanges.join("; ")}`
+              : message ?? "Dados atualizados";
+          })(),
           areas: areas.map((key) => areaNames[key] ?? String(key)),
         },
         ...(updated.auditLog ?? previous.auditLog ?? []),
