@@ -254,7 +254,7 @@ export function AgendaPage({ initialDate }: { initialDate?: string }) {
                       variant="outline"
                       onClick={() => openEditor({ kind: "appointment", id: item.id })}
                     >
-                      <ClipboardList /> Comanda
+                      <ClipboardList /> Abrir comanda
                     </Button>
                     <Button
                       size="sm"
@@ -746,19 +746,22 @@ function AppointmentBlock({
   const { data, openEditor } = useCharm();
   const client = data.clients.find((c) => c.id === a.clientId);
   const serviceNames = appointmentServiceNames(a, data.services);
+  const sameDayAppointments = data.appointments.filter((item) => item.clientId === a.clientId && item.date === a.date && !["cancelado", "faltou"].includes(item.status));
+  const hasSameDayGroup = new Set(sameDayAppointments.map((item) => item.professionalId)).size > 1;
   const professional = data.professionals.find((p) => p.id === a.professionalId);
   return (
     <Button
       variant="ghost"
-      className={`appointment-block color-${professional?.color ?? "sage"}`}
+      className={`appointment-block color-${professional?.color ?? "sage"}${hasSameDayGroup ? " appointment-group" : ""}`}
       style={{
         top: ((minutes(a.time) - startHour * 60) * 80) / 60,
         height: Math.max(30, (a.duration * 80) / 60 - 4),
         left: `calc(${(lane / lanes) * 100}% + 5px)`,
         width: `calc(${100 / lanes}% - 10px)`,
+        ...(hasSameDayGroup ? { backgroundColor: "#eab308", color: "#1f2937" } : {}),
       }}
       title={`${a.time} · ${client?.name} · ${serviceNames} · ${statusLabels[a.status]}`}
-      aria-label={`Editar atendimento de ${client?.name} às ${a.time}`}
+      aria-label={`Abrir comanda de ${client?.name} às ${a.time}`}
       onClick={() => openEditor({ kind: "appointment", id: a.id })}
     >
       <span className="block text-[9px]">
