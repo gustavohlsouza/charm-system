@@ -18,7 +18,7 @@ create table if not exists public.salons (
 create table if not exists public.salon_members (
   salon_id uuid not null references public.salons(id) on delete cascade,
   user_id uuid not null references auth.users(id) on delete cascade,
-  role text not null check (role in ('owner', 'admin', 'reception', 'professional', 'finance')),
+  role text not null check (role in ('owner', 'admin', 'reception', 'receptionist', 'professional', 'finance')),
   created_at timestamptz not null default now(),
   primary key (salon_id, user_id)
 );
