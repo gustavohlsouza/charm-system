@@ -33,7 +33,7 @@ declare
     jsonb_build_object('id', 'service-default-facial-cleansing', 'name', 'Limpeza de pele', 'category', 'estética', 'duration', 90, 'price', 280, 'color', 'rose', 'active', true),
     jsonb_build_object('id', 'service-default-highlights', 'name', 'Mechas (a partir de R$ 650)', 'category', 'cabelo', 'duration', 240, 'price', 650, 'color', 'terracotta', 'active', true),
     jsonb_build_object('id', 'service-default-upper-lip', 'name', 'Depilação de buço', 'category', 'estética', 'duration', 15, 'price', 55, 'color', 'rose', 'active', true),
-    jsonb_build_object('id', 'service-default-urso', 'name', 'Urso', 'category', 'estética', 'duration', 20, 'price', 55, 'color', 'rose', 'active', true),
+    jsonb_build_object('id', 'service-default-urso', 'name', 'Limpeza de pelos do nariz', 'category', 'estética', 'duration', 20, 'price', 55, 'color', 'rose', 'active', true),
     jsonb_build_object('id', 'service-default-face-region', 'name', 'Depilação facial — por região', 'category', 'estética', 'duration', 20, 'price', 30, 'color', 'rose', 'active', true),
     jsonb_build_object('id', 'service-default-full-face', 'name', 'Combo depilação facial completo (a partir de R$ 180)', 'category', 'estética', 'duration', 60, 'price', 180, 'color', 'rose', 'active', true),
     jsonb_build_object('id', 'service-default-hydration', 'name', 'Hidratação (a partir de R$ 130)', 'category', 'cabelo', 'duration', 60, 'price', 130, 'color', 'blue', 'active', true),
