@@ -222,7 +222,7 @@ begin
       when coalesce((v_permissions ->> 'team')::boolean, false) then v_data -> 'professionals'
       when v_role = 'professional' and v_professional_id is not null then (
         select coalesce(jsonb_agg(
-          entry.value - 'phone'
+          entry.value || jsonb_build_object('phone', '')
         ), '[]'::jsonb)
         from jsonb_array_elements(v_data -> 'professionals') as entry(value)
         where entry.value ->> 'id' = v_professional_id
