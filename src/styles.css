@@ -2547,6 +2547,97 @@ button {
   font-size: 12px;
   white-space: nowrap;
 }
+.global-search-shortcut {
+  flex: 0 0 auto;
+  padding: 2px 5px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  color: var(--muted-foreground);
+  font-size: 9px;
+  white-space: nowrap;
+}
+.quality-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.quality-list {
+  display: grid;
+  gap: 9px;
+  padding: 16px;
+}
+.quality-issue {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--background);
+}
+.quality-issue-icon {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--sage) 13%, white);
+  color: var(--sage);
+}
+.quality-issue-icon svg {
+  width: 16px;
+  height: 16px;
+}
+.severity-critical .quality-issue-icon {
+  background: color-mix(in srgb, var(--rose) 14%, white);
+  color: var(--rose);
+}
+.severity-warning .quality-issue-icon {
+  background: color-mix(in srgb, var(--terracotta) 13%, white);
+  color: var(--terracotta);
+}
+.quality-issue-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+.quality-issue-title span,
+.quality-issue-copy p,
+.quality-note {
+  color: var(--muted-foreground);
+  font-size: 11px;
+}
+.quality-issue-copy p {
+  margin-top: 4px;
+}
+.quality-empty {
+  display: grid;
+  justify-items: center;
+  gap: 9px;
+  padding: 38px 18px;
+  text-align: center;
+}
+.quality-empty > svg {
+  width: 28px;
+  height: 28px;
+  color: var(--sage);
+}
+.quality-empty strong {
+  font-family: var(--font-display);
+  font-size: 20px;
+}
+.quality-empty p {
+  max-width: 400px;
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+.quality-note {
+  margin-top: 12px;
+  line-height: 1.6;
+}
 @media (max-width: 600px) {
   .restock-row,
   .audit-entry {
@@ -2557,6 +2648,17 @@ button {
   .restock-meta {
     width: 100%;
     justify-content: space-between;
+  }
+  .quality-filters {
+    justify-content: flex-start;
+  }
+  .quality-issue {
+    grid-template-columns: 32px minmax(0, 1fr);
+    align-items: start;
+  }
+  .quality-issue > button {
+    grid-column: 2;
+    justify-self: start;
   }
 }
 .cash-session-summary {

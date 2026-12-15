@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import {
   Save,
   Check,
@@ -89,6 +89,17 @@ function EditorForm({ editor }: { editor: EditorState }) {
   const service = data.services.find((s) => s.id === editor.id);
   const transaction = data.transactions.find((t) => t.id === editor.id);
   const [error, setError] = useState("");
+  useEffect(() => {
+    if (editor.focusField !== "date") return;
+    const timer = window.setTimeout(
+      () =>
+        document
+          .querySelector<HTMLInputElement>(".command-dialog [data-focus-field='date']")
+          ?.focus(),
+      120,
+    );
+    return () => window.clearTimeout(timer);
+  }, [editor.focusField]);
   const [blockedDates, setBlockedDates] = useState<string[]>(
     professional?.availability?.blockedDates ?? [],
   );
@@ -905,7 +916,11 @@ function EditorForm({ editor }: { editor: EditorState }) {
                   </select>
                 </Field>
                 <Field label="Data *">
-                  <DateInput name="date" defaultValue={appointment?.date ?? editor.date ?? today} />
+                  <DateInput
+                    name="date"
+                    data-focus-field="date"
+                    defaultValue={appointment?.date ?? editor.date ?? today}
+                  />
                 </Field>
                 <Field label="Horário *">
                   <Input

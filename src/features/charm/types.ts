@@ -193,6 +193,7 @@ export type EditorKind = "appointment" | "client" | "professional" | "service" |
 export interface EditorState {
   kind: EditorKind;
   id?: string;
+  focusField?: "date";
   date?: string;
   time?: string;
   clientId?: string;

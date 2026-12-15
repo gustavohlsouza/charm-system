@@ -9,5 +9,8 @@
 - [x] Final review and save
 - [x] Proportional commission and manual-price reconciliation
 - [x] Local audit trail, stock replenishment suggestions, and confirmations for financial/stock actions
+- [x] Global search shortcut and lookup across clients, appointments, services, professionals, and products
+- [x] Agenda shortcuts for opening a command and rescheduling
+- [x] Read-only data review for overlaps, stale appointments, duplicate contacts, stock, and financial links
 - [ ] Before production data and login: define salon tenant isolation, roles (owner, reception, professional, finance), least-privilege access, audit actor identity, backups/retention, and migration from local browser storage
 - [ ] Implement authenticated server-side authorization and salon-scoped persistence together; never rely on hiding UI controls for access security

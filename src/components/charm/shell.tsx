@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useRouterState, useNavigate } from "@tanstack/react-router";
 import {
   LayoutDashboard,
@@ -19,6 +19,7 @@ import {
   Sprout,
   ArrowUpRight,
   Search,
+  ClipboardCheck,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -29,7 +30,7 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { useCharm } from "@/features/charm/store";
-import { dateLabel, normalized } from "@/features/charm/logic";
+import { appointmentServiceNames, dateLabel, normalized } from "@/features/charm/logic";
 import { EntityEditor, ConfirmationDialog } from "./editor";
 const navItems = [
   { label: "Visão geral", to: "/", icon: LayoutDashboard },
@@ -40,6 +41,7 @@ const navItems = [
   { label: "Estoque", to: "/estoque", icon: Package },
   { label: "Financeiro", to: "/financeiro", icon: Wallet },
   { label: "Relatórios", to: "/relatorios", icon: ChartNoAxesCombined },
+  { label: "Conferência", to: "/conferencia", icon: ClipboardCheck },
   { label: "Configurações", to: "/configuracoes", icon: Settings },
 ] as const;
 export function AppShell({ children }: { children: ReactNode }) {
@@ -51,6 +53,18 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [help, setHelp] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchFocused, setSearchFocused] = useState(false);
+  const searchInput = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const onShortcut = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setSearchFocused(true);
+        searchInput.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", onShortcut);
+    return () => window.removeEventListener("keydown", onShortcut);
+  }, []);
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const active = navItems.find((item) => item.to === pathname);
   const q = normalized(searchQuery.trim());
@@ -68,9 +82,8 @@ export function AppShell({ children }: { children: ReactNode }) {
         ...data.appointments
           .filter((item) => {
             const client = data.clients.find((c) => c.id === item.clientId);
-            const service = data.services.find((s) => s.id === item.serviceId);
             return normalized(
-              `${client?.name ?? ""} ${service?.name ?? ""} ${item.date} ${item.time}`,
+              `${client?.name ?? ""} ${appointmentServiceNames(item, data.services)} ${item.date} ${dateLabel(item.date)} ${item.time}`,
             ).includes(q);
           })
           .slice(0, 3)
@@ -89,6 +102,15 @@ export function AppShell({ children }: { children: ReactNode }) {
             detail: "Serviço",
             action: () => openEditor({ kind: "service", id: item.id }),
           })),
+        ...data.professionals
+          .filter((item) => normalized(`${item.name} ${item.specialty}`).includes(q))
+          .slice(0, 2)
+          .map((item) => ({
+            key: `professional-${item.id}`,
+            label: item.name,
+            detail: `Equipe · ${item.specialty}`,
+            action: () => openEditor({ kind: "professional", id: item.id }),
+          })),
         ...data.products
           .filter((item) => normalized(`${item.name} ${item.category}`).includes(q))
           .slice(0, 2)
@@ -97,7 +119,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             label: item.name,
             detail: `Estoque · ${item.quantity} unidades`,
             action: () => {
-              void navigate({ to: "/estoque" });
+              void navigate({ to: "/estoque", search: { query: item.name } });
             },
           })),
       ].slice(0, 7)
@@ -205,8 +227,10 @@ export function AppShell({ children }: { children: ReactNode }) {
           <div className={`global-search ${searchFocused ? "focused" : ""}`}>
             <Search className="global-search-icon" size={16} />
             <input
+              ref={searchInput}
               aria-label="Buscar no Charm"
-              placeholder="Buscar clientes, agenda, serviços…"
+              aria-expanded={searchFocused && Boolean(searchQuery)}
+              placeholder="Buscar clientes, agenda, equipe…"
               value={searchQuery}
               onFocus={() => setSearchFocused(true)}
               onBlur={() => window.setTimeout(() => setSearchFocused(false), 150)}
@@ -219,6 +243,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 }
               }}
             />
+            {!searchFocused && <kbd className="global-search-shortcut">⌘K / Ctrl K</kbd>}
             {searchFocused && searchQuery && (
               <div className="global-search-results">
                 {searchResults.length ? (
@@ -303,4 +328,3 @@ export function AppShell({ children }: { children: ReactNode }) {
     </div>
   );
 }
-

@@ -8,6 +8,8 @@ import {
   Check,
   UserRoundPlus,
   Trash2,
+  ClipboardList,
+  CalendarClock,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useCharm } from "@/features/charm/store";
@@ -226,6 +228,22 @@ export function AgendaPage({ initialDate }: { initialDate?: string }) {
                     {statusLabels[item.status]}
                   </span>
                   <div className="reminder-actions">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => openEditor({ kind: "appointment", id: item.id })}
+                    >
+                      <ClipboardList /> Comanda
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() =>
+                        openEditor({ kind: "appointment", id: item.id, focusField: "date" })
+                      }
+                    >
+                      <CalendarClock /> Remarcar
+                    </Button>
                     {link && (
                       <a href={link} target="_blank" rel="noreferrer" className="reminder-whatsapp">
                         <MessageCircle /> Lembrar

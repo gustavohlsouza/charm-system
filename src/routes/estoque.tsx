@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ArrowDownToLine,
   ArrowUpFromLine,
@@ -17,12 +17,19 @@ import { pageHead } from "@/features/charm/metadata";
 
 export const Route = createFileRoute("/estoque")({
   head: () => pageHead("Estoque", "Controle produtos e movimentações do salão."),
-  component: StockPage,
+  validateSearch: (search: Record<string, unknown>): { query?: string } =>
+    typeof search["query"] === "string" ? { query: search["query"] } : {},
+  component: StockRoute,
 });
 
-function StockPage() {
+function StockRoute() {
+  const { query } = Route.useSearch();
+  return <StockPage initialQuery={query ?? ""} />;
+}
+
+function StockPage({ initialQuery }: { initialQuery: string }) {
   const { data, update, confirm, today } = useCharm();
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(initialQuery);
   const [name, setName] = useState("");
   const [category, setCategory] = useState("");
   const [quantity, setQuantity] = useState("0");
@@ -39,6 +46,7 @@ function StockPage() {
   const [purchaseQuantity, setPurchaseQuantity] = useState("1");
   const [purchaseCost, setPurchaseCost] = useState(String(data.products?.[0]?.cost ?? ""));
   const [purchasePayment, setPurchasePayment] = useState("Pix");
+  useEffect(() => setQuery(initialQuery), [initialQuery]);
   const products = (data.products ?? []).filter((p) =>
     `${p.name} ${p.category}`.toLowerCase().includes(query.toLowerCase()),
   );
