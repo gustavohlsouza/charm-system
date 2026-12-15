@@ -540,6 +540,37 @@
   color: var(--muted-foreground);
   font-size: 10px;
 }
+.blocked-date-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.blocked-date-list li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px 2px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 11px;
+}
+.blocked-date-list button {
+  width: 30px;
+  height: 30px;
+}
+.blocked-date-list svg {
+  width: 14px;
+  height: 14px;
+}
+.report-grid small {
+  margin-left: 4px;
+  color: var(--muted-foreground);
+  font-size: 10px;
+  font-weight: 400;
+}
 @media (max-width: 700px) {
   .waiting-form {
     grid-template-columns: 1fr;
@@ -1878,41 +1909,139 @@ textarea {
 
 /* Touch-first refinements for staff using the agenda on a phone. */
 @media (max-width: 767px) {
-  .page-content { padding: 14px 12px calc(24px + env(safe-area-inset-bottom)); }
-  .page-title { font-size: clamp(25px, 7vw, 31px); }
-  .page-heading { flex-direction: column; align-items: stretch; }
-  .page-heading > .heading-action { width: 100%; margin: 0; }
+  .page-content {
+    padding: 14px 12px calc(24px + env(safe-area-inset-bottom));
+  }
+  .page-title {
+    font-size: clamp(25px, 7vw, 31px);
+  }
+  .page-heading {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .page-heading > .heading-action {
+    width: 100%;
+    margin: 0;
+  }
   .page-heading > .heading-action > button,
-  .page-heading > .heading-action a { width: 100%; min-height: 46px; }
-  .agenda-toolbar { align-items: stretch; gap: 10px; }
-  .agenda-toolbar > div:first-child { flex-wrap: nowrap; }
-  .agenda-toolbar h2 { min-width: 0; flex: 1; font-size: 12px; }
-  .agenda-toolbar .segmented { display: grid; grid-template-columns: repeat(3, 1fr); width: 100%; }
-  .agenda-toolbar .segmented button { min-height: 42px; }
-  .filter-bar { align-items: stretch; gap: 8px; }
-  .filter-bar > .form-select { flex: 1 1 100%; width: 100%; min-height: 44px; }
-  .waiting-form { padding: 14px 12px; }
-  .waiting-form select, .waiting-form input, .waiting-form button { width: 100%; min-height: 44px; }
-  .waiting-list { padding-inline: 12px; }
-  .waiting-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
-  .waiting-row > div { grid-column: 1 / -1; }
-  .waiting-row > button, .waiting-row > a { min-height: 42px; }
-  .reminder-row { grid-template-columns: auto 1fr; }
-  .reminder-actions { grid-column: 1 / -1; display: flex; }
-  .reminder-actions > * { flex: 1; min-height: 42px; justify-content: center; }
-  .timeline-header, .timeline-body { overflow-x: auto; }
-  .timeline-body { -webkit-overflow-scrolling: touch; }
-  .data-table { min-width: 620px; }
-  .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
-  .stock-search { width: 100%; }
-  .stock-search input { flex: 1; width: 100%; }
-  .stock-modal { width: min(100vw - 24px, 480px); padding: 20px; }
-  .stock-modal > div { position: sticky; bottom: 0; padding-top: 10px; background: var(--card); }
-  .stock-modal > div button { min-height: 44px; flex: 1; }
-  .purchase-form button, .supplier-form button { min-height: 44px; }
-  .filter-bar .field { flex: 1 1 140px; }
-  .filter-bar .field input { min-height: 44px; }
-  button, a { touch-action: manipulation; }
+  .page-heading > .heading-action a {
+    width: 100%;
+    min-height: 46px;
+  }
+  .agenda-toolbar {
+    align-items: stretch;
+    gap: 10px;
+  }
+  .agenda-toolbar > div:first-child {
+    flex-wrap: nowrap;
+  }
+  .agenda-toolbar h2 {
+    min-width: 0;
+    flex: 1;
+    font-size: 12px;
+  }
+  .agenda-toolbar .segmented {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    width: 100%;
+  }
+  .agenda-toolbar .segmented button {
+    min-height: 42px;
+  }
+  .filter-bar {
+    align-items: stretch;
+    gap: 8px;
+  }
+  .filter-bar > .form-select {
+    flex: 1 1 100%;
+    width: 100%;
+    min-height: 44px;
+  }
+  .waiting-form {
+    padding: 14px 12px;
+  }
+  .waiting-form select,
+  .waiting-form input,
+  .waiting-form button {
+    width: 100%;
+    min-height: 44px;
+  }
+  .waiting-list {
+    padding-inline: 12px;
+  }
+  .waiting-row {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 8px;
+  }
+  .waiting-row > div {
+    grid-column: 1 / -1;
+  }
+  .waiting-row > button,
+  .waiting-row > a {
+    min-height: 42px;
+  }
+  .reminder-row {
+    grid-template-columns: auto 1fr;
+  }
+  .reminder-actions {
+    grid-column: 1 / -1;
+    display: flex;
+  }
+  .reminder-actions > * {
+    flex: 1;
+    min-height: 42px;
+    justify-content: center;
+  }
+  .timeline-header,
+  .timeline-body {
+    overflow-x: auto;
+  }
+  .timeline-body {
+    -webkit-overflow-scrolling: touch;
+  }
+  .data-table {
+    min-width: 620px;
+  }
+  .table-wrap {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .stock-search {
+    width: 100%;
+  }
+  .stock-search input {
+    flex: 1;
+    width: 100%;
+  }
+  .stock-modal {
+    width: min(100vw - 24px, 480px);
+    padding: 20px;
+  }
+  .stock-modal > div {
+    position: sticky;
+    bottom: 0;
+    padding-top: 10px;
+    background: var(--card);
+  }
+  .stock-modal > div button {
+    min-height: 44px;
+    flex: 1;
+  }
+  .purchase-form button,
+  .supplier-form button {
+    min-height: 44px;
+  }
+  .filter-bar .field {
+    flex: 1 1 140px;
+  }
+  .filter-bar .field input {
+    min-height: 44px;
+  }
+  button,
+  a {
+    touch-action: manipulation;
+  }
 }
 
 /* Charm operations desk: compact, high-contrast controls inspired by salon POS workflows. */
@@ -2895,4 +3024,3 @@ button {
     gap: 4px;
   }
 }
-
