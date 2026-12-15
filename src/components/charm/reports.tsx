@@ -62,6 +62,7 @@ export function ReportsPage() {
   const occupancy = data.professionals
     .filter((item) => item.active)
     .map((professional) => {
+      const hasConfiguredAvailability = Boolean(professional.availability);
       const schedule = professional.availability ?? {
         days: [1, 2, 3, 4, 5],
         start: "09:00",
@@ -103,6 +104,7 @@ export function ReportsPage() {
         bookedMinutes,
         availableMinutes,
         rate: availableMinutes ? Math.min(100, (bookedMinutes / availableMinutes) * 100) : 0,
+        hasConfiguredAvailability,
       };
     });
   const clients = ranking(data.clients, "clientId");
@@ -274,24 +276,35 @@ export function ReportsPage() {
           subtitle="Tempo agendado em relação aos horários disponíveis cadastrados."
         >
           <div className="grid gap-4 p-5">
-            {occupancy.map(({ professional, bookedMinutes, availableMinutes, rate }) => (
-              <div key={professional.id} className="grid gap-2">
-                <div className="flex justify-between gap-3 text-sm">
-                  <span>{professional.name}</span>
-                  <strong>{rate.toFixed(0)}%</strong>
+            {occupancy.map(
+              ({
+                professional,
+                bookedMinutes,
+                availableMinutes,
+                rate,
+                hasConfiguredAvailability,
+              }) => (
+                <div key={professional.id} className="grid gap-2">
+                  <div className="flex justify-between gap-3 text-sm">
+                    <span>{professional.name}</span>
+                    <strong>
+                      {rate.toFixed(0)}% {!hasConfiguredAvailability && <small>estimado</small>}
+                    </strong>
+                  </div>
+                  <progress
+                    className="h-2 w-full accent-primary"
+                    max="100"
+                    value={rate}
+                    aria-label={`Ocupação de ${professional.name}`}
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    {Math.floor(bookedMinutes / 60)}h agendadas ·{" "}
+                    {Math.floor(availableMinutes / 60)}h disponíveis
+                    {!hasConfiguredAvailability && " · referência seg–sex, 9h–18h"}
+                  </p>
                 </div>
-                <progress
-                  className="h-2 w-full accent-primary"
-                  max="100"
-                  value={rate}
-                  aria-label={`Ocupação de ${professional.name}`}
-                />
-                <p className="text-xs text-muted-foreground">
-                  {Math.floor(bookedMinutes / 60)}h agendadas · {Math.floor(availableMinutes / 60)}h
-                  disponíveis
-                </p>
-              </div>
-            ))}
+              ),
+            )}
             {!occupancy.length && (
               <EmptyState message="Cadastre profissionais para acompanhar a ocupação." />
             )}
