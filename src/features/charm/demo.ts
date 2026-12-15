@@ -1,6 +1,6 @@
 import type { CharmData, Appointment } from "./types";
 import { localDay, parseDay } from "./logic";
-import { defaultSalonServices } from "./service-catalog";
+import { defaultSalonServices, SERVICE_CATALOG_VERSION } from "./service-catalog";
 export function createEmptyWorkspace(): CharmData {
   return {
     clients: [],
@@ -16,7 +16,7 @@ export function createEmptyWorkspace(): CharmData {
     commissionPayments: [],
     auditLog: [],
     waitingList: [],
-    salon: { name: "Meu salão", phone: "", address: "", tagline: "" },
+    salon: { name: "Meu salão", phone: "", address: "", tagline: "", serviceCatalogVersion: SERVICE_CATALOG_VERSION },
   };
 }
 
@@ -33,6 +33,7 @@ export function createDemo(today = "2026-12-02"): CharmData {
       phone: "(11) 0000-0000",
       address: "Rua das Camélias, 120 · São Paulo, SP",
       tagline: "Beleza com cuidado, todos os dias.",
+      serviceCatalogVersion: SERVICE_CATALOG_VERSION,
     },
     clients: [
       {
