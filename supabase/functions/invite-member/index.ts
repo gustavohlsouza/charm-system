@@ -70,9 +70,9 @@ Deno.serve(async (request) => {
     const adminClient = createClient(url, serviceRoleKey, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
-    const origin = request.headers.get("Origin") ?? url;
+    // Let Supabase Auth use the configured Site URL. Do not derive this from Origin,
+    // which may be a Lovable preview or another untrusted host.
     const { error: emailError } = await adminClient.auth.admin.inviteUserByEmail(email, {
-      redirectTo: `${origin}/login`,
       data: { salon_invite_id: invitation.invite_id, display_name: displayName },
     });
     if (emailError) {
