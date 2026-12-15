@@ -21,7 +21,7 @@ set role = case role
 end;
 alter table public.salon_members
   add constraint salon_members_role_check
-    check (role in ('manager', 'supervisor', 'professional')),
+    check (role in ('manager', 'supervisor', 'receptionist', 'professional')),
   add constraint salon_members_status_check
     check (status in ('active', 'invited', 'disabled')),
   add constraint salon_members_permissions_object_check
@@ -32,7 +32,7 @@ create table if not exists public.salon_invites (
   salon_id uuid not null references public.salons(id) on delete cascade,
   email text not null,
   display_name text not null default '',
-  role text not null check (role in ('manager', 'supervisor', 'professional')),
+  role text not null check (role in ('manager', 'supervisor', 'receptionist', 'professional')),
   permissions jsonb not null default '{}'::jsonb check (jsonb_typeof(permissions) = 'object'),
   professional_id text,
   status text not null default 'pending' check (status in ('pending', 'accepted', 'cancelled')),
@@ -40,6 +40,11 @@ create table if not exists public.salon_invites (
   created_at timestamptz not null default now(),
   unique (salon_id, email)
 );
+
+alter table public.salon_invites drop constraint if exists salon_invites_role_check;
+alter table public.salon_invites
+  add constraint salon_invites_role_check
+  check (role in ('manager', 'supervisor', 'receptionist', 'professional'));
 
 create or replace function public.valid_charm_permissions(p_permissions jsonb)
 returns boolean
@@ -77,6 +82,7 @@ as $$
     (case member.role
       when 'manager' then '{"dashboard":true,"agenda":true,"clients":true,"team":true,"services":true,"inventory":true,"finance":true,"reports":true,"settings":true,"access":true}'::jsonb
       when 'supervisor' then '{"dashboard":true,"agenda":true,"clients":true,"team":true,"services":true,"inventory":true,"finance":true,"reports":true,"settings":false,"access":false}'::jsonb
+      when 'receptionist' then '{"dashboard":true,"agenda":true,"clients":true,"team":false,"services":false,"inventory":false,"finance":false,"reports":false,"settings":false,"access":false}'::jsonb
       else '{"dashboard":true,"agenda":true,"clients":false,"team":false,"services":true,"inventory":false,"finance":false,"reports":false,"settings":false,"access":false}'::jsonb
     end) || member.permissions
   from public.salon_members as member
@@ -521,7 +527,7 @@ begin
   if not public.can_manage_salon_access(p_salon_id) then
     raise exception 'Only managers with access permission can invite users' using errcode = '42501';
   end if;
-  if p_role not in ('manager', 'supervisor', 'professional')
+  if p_role not in ('manager', 'supervisor', 'receptionist', 'professional')
      or not public.valid_charm_permissions(coalesce(p_permissions, '{}'::jsonb))
      or v_email !~* '^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$' then
     raise exception 'Invalid member details or permissions' using errcode = '22023';
@@ -576,7 +582,7 @@ begin
   if not public.can_manage_salon_access(p_salon_id) then
     raise exception 'Only managers with access permission can update users' using errcode = '42501';
   end if;
-  if p_role not in ('manager', 'supervisor', 'professional')
+  if p_role not in ('manager', 'supervisor', 'receptionist', 'professional')
      or p_status not in ('active', 'disabled')
      or not public.valid_charm_permissions(coalesce(p_permissions, '{}'::jsonb)) then
     raise exception 'Invalid member role, status, or permissions' using errcode = '22023';
