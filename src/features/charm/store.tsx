@@ -58,6 +58,8 @@ export function CharmProvider({ children }: { children: ReactNode }) {
   const syncEpochRef = useRef(0);
   const permissions = auth.currentMembership?.permissions ?? {};
   const can = (permission: string) => Boolean(permissions[permission]);
+  const canChargeCommands =
+    auth.currentMembership?.role === "receptionist" && can("charge");
   useEffect(() => {
     const day = localDay();
     setToday(day);
@@ -175,7 +177,10 @@ export function CharmProvider({ children }: { children: ReactNode }) {
       }
       const denied = areas.find((key) => {
         const permission = permissionByKey[key];
-        return permission && !can(permission);
+        const chargeArea =
+          canChargeCommands &&
+          ["transactions", "cashSessions", "products", "stockMovements"].includes(String(key));
+        return permission && !can(permission) && !chargeArea;
       });
       if (denied) {
         toast.error(`Seu acesso não permite alterar ${areaNames[denied] ?? String(denied)}.`);
