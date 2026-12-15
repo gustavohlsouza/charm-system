@@ -212,7 +212,18 @@ export function ReportsPage() {
     link.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
-  const clients = ranking(data.clients, "clientId");
+  const clients = data.clients
+    .map((client) => ({
+      ...client,
+      count: new Set(
+        totals.completed
+          .filter((appointment) => appointment.clientId === client.id)
+          .map((appointment) => appointment.date),
+      ).size,
+    }))
+    .filter((client) => client.count > 0)
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
+    .slice(0, 5);
   const days = Math.floor((parseDay(end).getTime() - parseDay(start).getTime()) / 86400000) + 1;
   const buckets = Math.min(Math.max(days, 0), 14);
   const step = Math.max(1, Math.ceil(days / 14));
@@ -357,7 +368,7 @@ export function ReportsPage() {
             <EmptyState message="Nenhum atendimento concluído neste período." />
           )}
         </Panel>
-        <Panel title="Clientes frequentes" subtitle="Histórias que continuam por aqui.">
+        <Panel title="Clientes frequentes" subtitle="Dias diferentes com atendimento concluído no período.">
           {clients.length ? (
             <div className="px-6 pb-6">
               {clients.map((c, i) => (
@@ -366,7 +377,7 @@ export function ReportsPage() {
                   <Avatar name={c.name} color={i % 2 ? "terracotta" : "sage"} />
                   <span className="flex-1 text-xs">{c.name}</span>
                   <span className="text-[11px] text-muted-foreground">
-                    {c.count} {c.count === 1 ? "visita" : "visitas"}
+                    {c.count} {c.count === 1 ? "dia" : "dias"}
                   </span>
                 </div>
               ))}
