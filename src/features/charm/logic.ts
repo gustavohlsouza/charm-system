@@ -208,7 +208,7 @@ export function availableAppointmentSlots(
     return slots;
   });
 }
-export function appointmentCommission(appointment: Appointment, data: CharmData) {
+export function appointmentCommissionBreakdown(appointment: Appointment, data: CharmData) {
   const serviceIds = appointmentServiceIds(appointment);
   const catalogValues = serviceIds.map((id) => data.services.find((service) => service.id === id)?.price ?? 0);
   let values = appointment.servicePrices ?? catalogValues;
@@ -218,32 +218,39 @@ export function appointmentCommission(appointment: Appointment, data: CharmData)
   );
   let serviceGross = values.reduce((sum, value) => sum + value, 0);
   // Older completed commands may have a zero snapshot or zeroed item prices.
-  // Rebuild the commission base from the configured service prices and final command total.
   if (serviceGross <= 0 && productGross <= 0 && appointment.price > 0 && serviceIds.length > 0) {
     const catalogGross = catalogValues.reduce((sum, value) => sum + value, 0);
-    values = catalogGross > 0
-      ? catalogValues
-      : serviceIds.map(() => appointment.price / serviceIds.length);
+    values = catalogGross > 0 ? catalogValues : serviceIds.map(() => appointment.price / serviceIds.length);
     serviceGross = values.reduce((sum, value) => sum + value, 0);
   }
   const gross = serviceGross + productGross;
   const discount = Math.min(appointment.discount ?? 0, gross);
-  const expectedTotal =
-    Math.max(0, gross - Math.min(appointment.discount ?? 0, gross)) + (appointment.surcharge ?? 0);
+  const expectedTotal = Math.max(0, gross - discount) + (appointment.surcharge ?? 0);
   const manualAdjustment = appointment.price - expectedTotal;
-  const professional = data.professionals.find((p) => p.id === appointment.professionalId);
+  const professional = data.professionals.find((item) => item.id === appointment.professionalId);
+  return serviceIds.map((serviceId, index) => {
+    const service = data.services.find((item) => item.id === serviceId);
+    const base = values[index] ?? 0;
+    const share = gross > 0 ? base / gross : 0;
+    const rate = professional?.commissionByService?.[serviceId] ?? professional?.commission ?? 0;
+    const adjustedValue = Math.max(0, base - discount * share + manualAdjustment * share);
+    return {
+      serviceId,
+      serviceName: service?.name ?? "Serviço removido",
+      baseValue: base,
+      adjustedValue,
+      rate,
+      commission: (adjustedValue * rate) / 100,
+    };
+  });
+}
+export function appointmentCommission(appointment: Appointment, data: CharmData) {
+  const professional = data.professionals.find((item) => item.id === appointment.professionalId);
   if (!professional) return 0;
-  // Preserve historical positive snapshots. Recompute zero snapshots so a prior missing rate
-  // does not hide a valid commission after the professional/service rate has been configured.
+  // Preserve historical positive snapshots; recompute zero snapshots using current configured rates.
   if (appointment.commissionAmount !== undefined && appointment.commissionAmount > 0)
     return appointment.commissionAmount;
-  return values.reduce((sum, value, index) => {
-    const serviceId = serviceIds[index] ?? "";
-    const share = gross > 0 ? value / gross : 0;
-    const rate = professional.commissionByService?.[serviceId] ?? professional.commission;
-    const adjustedServiceValue = Math.max(0, value - discount * share + manualAdjustment * share);
-    return sum + (adjustedServiceValue * rate) / 100;
-  }, 0);
+  return appointmentCommissionBreakdown(appointment, data).reduce((sum, item) => sum + item.commission, 0);
 }
 export function serviceProductUsage(serviceIds: string[], data: CharmData) {
   const quantities = new Map<string, number>();
