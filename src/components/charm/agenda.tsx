@@ -200,6 +200,11 @@ export function AgendaPage({ initialDate }: { initialDate?: string }) {
           {dayAppointments.length} atendimentos no dia
         </span>
       </div>
+      <div className="mt-4">
+        <Panel title="Agendamentos do dia" subtitle={dateLabel(day)}>
+          <AppointmentTable appointments={dayAppointments} />
+        </Panel>
+      </div>
       {isProfessional && !assignedProfessionalId && (
         <Panel title="Perfil profissional não vinculado">
           <p className="p-4 text-sm text-muted-foreground">
@@ -693,11 +698,6 @@ export function AgendaPage({ initialDate }: { initialDate?: string }) {
           </div>
         </Panel>
       )}
-      <div className="mt-6">
-        <Panel title="Atendimentos do dia" subtitle={dateLabel(day)}>
-          <AppointmentTable appointments={dayAppointments} />
-        </Panel>
-      </div>
     </>
   );
 }
