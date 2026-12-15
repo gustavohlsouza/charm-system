@@ -56,6 +56,19 @@ export function waitingListContactHref(
     ? `https://wa.me/55${digits.replace(/^55/, "")}?text=${encodeURIComponent(message)}`
     : "";
 }
+export function clientFollowupHref(
+  phone: string,
+  clientName: string,
+  salonName: string,
+  daysAway: number,
+) {
+  const digits = phone.replace(/\D/g, "");
+  const when = daysAway === 1 ? "há um dia" : `há ${daysAway} dias`;
+  const message = `Olá, ${clientName}! Tudo bem? Já faz ${when} desde seu último atendimento no ${salonName}. Quando quiser voltar, será um prazer receber você novamente.`;
+  return digits.length >= 10
+    ? `https://wa.me/55${digits.replace(/^55/, "")}?text=${encodeURIComponent(message)}`
+    : "";
+}
 export const initials = (name: string) =>
   name
     .split(" ")
@@ -92,16 +105,25 @@ export function conflictingAppointment(
     original.time !== candidate.time ||
     original.professionalId !== candidate.professionalId;
   if (professional?.availability && scheduleChanged) {
-    const availability = professional.availability;
-    const weekday = parseDay(candidate.date).getDay();
+    const availability = professionalScheduleForDate(professional, candidate.date);
+    const starts = minutes(candidate.time);
+    const ends = starts + candidate.duration;
+    const overlapsBreak =
+      availability?.breakStart && availability.breakEnd
+        ? starts < minutes(availability.breakEnd) && ends > minutes(availability.breakStart)
+        : false;
     if (
-      availability.blockedDates.includes(candidate.date) ||
-      !availability.days.includes(weekday) ||
-      minutes(candidate.time) < minutes(availability.start) ||
-      minutes(candidate.time) + candidate.duration > minutes(availability.end)
-    ) {
-      return { ...candidate, id: "outside-availability", clientId: "", time: availability.start };
-    }
+      !availability ||
+      starts < minutes(availability.start) ||
+      ends > minutes(availability.end) ||
+      overlapsBreak
+    )
+      return {
+        ...candidate,
+        id: "outside-availability",
+        clientId: "",
+        time: availability?.start ?? "09:00",
+      };
   }
   return appointments.find(
     (other) =>
@@ -112,6 +134,79 @@ export function conflictingAppointment(
       minutes(candidate.time) < minutes(other.time) + other.duration &&
       minutes(other.time) < minutes(candidate.time) + candidate.duration,
   );
+}
+type DaySchedule = { start: string; end: string; breakStart?: string; breakEnd?: string };
+export function professionalScheduleForDate(
+  professional: Professional,
+  date: string,
+  assumeDefault = false,
+): DaySchedule | null {
+  const availability = professional.availability;
+  if (!availability)
+    return assumeDefault && parseDay(date).getDay() > 0 && parseDay(date).getDay() < 6
+      ? { start: "09:00", end: "18:00" }
+      : null;
+  if (availability.blockedDates.includes(date)) return null;
+  const override = availability.dateOverrides?.find((item) => item.date === date);
+  if (override)
+    return {
+      start: override.start,
+      end: override.end,
+      ...(availability.breakStart ? { breakStart: availability.breakStart } : {}),
+      ...(availability.breakEnd ? { breakEnd: availability.breakEnd } : {}),
+    };
+  if (!availability.days.includes(parseDay(date).getDay())) return null;
+  return availability;
+}
+export function professionalAvailableMinutes(professional: Professional, date: string) {
+  const schedule = professionalScheduleForDate(professional, date, true);
+  if (!schedule) return 0;
+  let available = Math.max(0, minutes(schedule.end) - minutes(schedule.start));
+  if (schedule.breakStart && schedule.breakEnd)
+    available -= Math.max(
+      0,
+      Math.min(minutes(schedule.end), minutes(schedule.breakEnd)) -
+        Math.max(minutes(schedule.start), minutes(schedule.breakStart)),
+    );
+  return Math.max(0, available);
+}
+export function availableAppointmentSlots(
+  date: string,
+  duration: number,
+  professionals: Professional[],
+  appointments: Appointment[],
+) {
+  return professionals.flatMap((professional) => {
+    if (!professional.active) return [];
+    const schedule = professionalScheduleForDate(professional, date, true);
+    if (!schedule) return [];
+    const slots: { professional: Professional; time: string }[] = [];
+    const end = minutes(schedule.end) - duration;
+    for (let starts = minutes(schedule.start); starts <= end; starts += 15) {
+      const ends = starts + duration;
+      if (
+        schedule.breakStart &&
+        schedule.breakEnd &&
+        starts < minutes(schedule.breakEnd) &&
+        ends > minutes(schedule.breakStart)
+      )
+        continue;
+      const overlaps = appointments.some(
+        (item) =>
+          item.professionalId === professional.id &&
+          item.date === date &&
+          !["cancelado", "faltou"].includes(item.status) &&
+          starts < minutes(item.time) + item.duration &&
+          minutes(item.time) < ends,
+      );
+      if (!overlaps)
+        slots.push({
+          professional,
+          time: `${String(Math.floor(starts / 60)).padStart(2, "0")}:${String(starts % 60).padStart(2, "0")}`,
+        });
+    }
+    return slots;
+  });
 }
 export function appointmentCommission(appointment: Appointment, data: CharmData) {
   const serviceIds = appointmentServiceIds(appointment);
@@ -153,7 +248,7 @@ export function serviceProductUsage(serviceIds: string[], data: CharmData) {
   return [...quantities].map(([productId, quantity]) => ({
     productId,
     quantity,
-    unitPrice: 0,
+    unitPrice: data.products.find((product) => product.id === productId)?.cost ?? 0,
   }));
 }
 function commandIncomeRows(appointment: Appointment, data: CharmData): Transaction[] {
@@ -224,8 +319,13 @@ export function completeAppointment(data: CharmData, id: string, createIncome: b
     .reduce((sum, item) => sum + (item.type === "entrada" ? item.amount : -item.amount), 0);
   const alreadyRecorded = Math.abs(recordedBalance) > 0.001;
   const products = appointment.products ?? [];
-  const usage =
-    appointment.serviceUsage ?? serviceProductUsage(appointmentServiceIds(appointment), data);
+  const usage = (
+    appointment.serviceUsage ?? serviceProductUsage(appointmentServiceIds(appointment), data)
+  ).map((line) => ({
+    ...line,
+    unitPrice:
+      data.products.find((product) => product.id === line.productId)?.cost ?? line.unitPrice,
+  }));
   const allStockUse = [...products, ...usage];
   const stockMovements = [...(data.stockMovements ?? [])];
   const updatedProducts = appointment.stockProcessed
