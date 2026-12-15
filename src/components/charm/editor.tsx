@@ -182,11 +182,20 @@ function GroupCommandForm({ appointments }: { appointments: Appointment[] }) {
     }
     return {
       ...current,
-      appointments: current.appointments.map((item) =>
-        additions.has(item.id)
-          ? { ...item, payments: [...(item.payments ?? []), ...additions.get(item.id)!] }
-          : item,
-      ),
+      appointments: current.appointments.map((item) => {
+        const added = additions.get(item.id);
+        if (!added) return item;
+        const stamp = `${localDay()} ${new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`;
+        const summary = added.map((payment) => `${payment.method} ${money(payment.amount)}`).join(" + ");
+        return {
+          ...item,
+          payments: [...(item.payments ?? []), ...added],
+          history: [
+            ...(item.history ?? []),
+            { id: crypto.randomUUID(), date: stamp, description: `Pagamento registrado: ${summary}` },
+          ],
+        };
+      }),
     };
   };
 
