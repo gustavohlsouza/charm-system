@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useCharm } from "@/features/charm/store";
+import { useAuth } from "@/features/charm/auth-context";
 import {
   parseDay,
   localDay,
@@ -29,9 +30,13 @@ import type { Appointment } from "@/features/charm/types";
 type View = "day" | "week" | "month";
 export function AgendaPage({ initialDate }: { initialDate?: string }) {
   const { data, today, openEditor, changeStatus, update } = useCharm();
+  const { currentMembership } = useAuth();
+  const isProfessional = currentMembership?.role === "professional";
+  const assignedProfessionalId = currentMembership?.professional_id ?? "";
   const [selected, setSelected] = useState<string | null>(null);
   const [view, setView] = useState<View>("day");
   const [professionalId, setProfessionalId] = useState("all");
+  const activeProfessionalId = isProfessional ? assignedProfessionalId : professionalId;
   const [status, setStatus] = useState("all");
   const [waitClient, setWaitClient] = useState("");
   const [waitService, setWaitService] = useState("");
@@ -44,11 +49,13 @@ export function AgendaPage({ initialDate }: { initialDate?: string }) {
   const professionals = data.professionals.filter(
     (p) =>
       (p.active || data.appointments.some((a) => a.professionalId === p.id && a.date === day)) &&
-      (professionalId === "all" || p.id === professionalId),
+      (activeProfessionalId === "all" || p.id === activeProfessionalId) &&
+      (!isProfessional || Boolean(assignedProfessionalId)),
   );
   const filtered = data.appointments.filter(
     (a) =>
-      (professionalId === "all" || a.professionalId === professionalId) &&
+      (!isProfessional || (assignedProfessionalId && a.professionalId === assignedProfessionalId)) &&
+      (activeProfessionalId === "all" || a.professionalId === activeProfessionalId) &&
       (status === "all" ? a.status !== "cancelado" : a.status === status),
   );
   const dayAppointments = filtered
@@ -56,7 +63,7 @@ export function AgendaPage({ initialDate }: { initialDate?: string }) {
     .sort((a, b) => a.time.localeCompare(b.time));
   const reminderEnd = parseDay(today);
   reminderEnd.setDate(reminderEnd.getDate() + 7);
-  const upcomingReminders = data.appointments
+  const upcomingReminders = filtered
     .filter(
       (item) =>
         item.date >= today &&
@@ -113,9 +120,9 @@ export function AgendaPage({ initialDate }: { initialDate?: string }) {
     <>
       <PageHeading
         title="Agenda"
-        subtitle="Um tempo para cada cliente. Um cuidado em cada encontro."
+        subtitle={isProfessional ? "Sua agenda de atendimentos e compromissos." : "Um tempo para cada cliente. Um cuidado em cada encontro."}
         action={
-          <Button onClick={() => openEditor({ kind: "appointment", date: day })}>
+          <Button disabled={isProfessional && !assignedProfessionalId} onClick={() => openEditor({ kind: "appointment", date: day })}>
             <Plus />
             Novo agendamento
           </Button>
@@ -161,19 +168,21 @@ export function AgendaPage({ initialDate }: { initialDate?: string }) {
         </div>
       </div>
       <div className="filter-bar">
-        <select
-          className="form-select"
-          aria-label="Filtrar por profissional"
-          value={professionalId}
-          onChange={(e) => setProfessionalId(e.target.value)}
-        >
-          <option value="all">Todas as profissionais</option>
-          {data.professionals.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </select>
+        {!isProfessional && (
+          <select
+            className="form-select"
+            aria-label="Filtrar por profissional"
+            value={professionalId}
+            onChange={(e) => setProfessionalId(e.target.value)}
+          >
+            <option value="all">Todas as profissionais</option>
+            {data.professionals.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+          )}
         <select
           className="form-select"
           aria-label="Filtrar por situação"
@@ -191,6 +200,13 @@ export function AgendaPage({ initialDate }: { initialDate?: string }) {
           {dayAppointments.length} atendimentos no dia
         </span>
       </div>
+      {isProfessional && !assignedProfessionalId && (
+        <Panel title="Perfil profissional não vinculado">
+          <p className="p-4 text-sm text-muted-foreground">
+            Peça à gerência para vincular seu usuário ao seu cadastro em Usuários e permissões. Depois disso, sua agenda aparecerá aqui.
+          </p>
+        </Panel>
+      )}
       <Panel
         title="Lembretes próximos"
         subtitle={`${upcomingReminders.length} atendimentos nos próximos 7 dias. Abra uma mensagem pronta no WhatsApp ou confirme a presença.`}
@@ -277,119 +293,142 @@ export function AgendaPage({ initialDate }: { initialDate?: string }) {
           </p>
         )}
       </Panel>
-      <Panel
-        title="Lista de espera"
-        subtitle="Anote clientes que aguardam um horário e transforme uma abertura na agenda em atendimento."
-      >
-        <form
-          className="waiting-form"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (!waitClient || !waitService || !waitDate) return;
-            update(
-              (current) => ({
-                ...current,
-                waitingList: [
-                  {
-                    id: crypto.randomUUID(),
-                    clientId: waitClient,
-                    serviceId: waitService,
-                    preferredDate: waitDate,
-                    notes: "",
-                    createdAt: today,
-                  },
-                  ...(current.waitingList ?? []),
-                ],
-              }),
-              "Cliente adicionada à lista de espera.",
-            );
-            setWaitClient("");
-          }}
+      {!isProfessional && (
+        <Panel
+          title="Lista de espera"
+          subtitle="Anote clientes que aguardam um horário e transforme uma abertura na agenda em atendimento."
         >
-          <select
-            className="form-select"
-            aria-label="Cliente da lista de espera"
-            value={waitClient}
-            onChange={(e) => setWaitClient(e.target.value)}
-            required
+          <form
+            className="waiting-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!waitClient || !waitService || !waitDate) return;
+              update(
+                (current) => ({
+                  ...current,
+                  waitingList: [
+                    {
+                      id: crypto.randomUUID(),
+                      clientId: waitClient,
+                      serviceId: waitService,
+                      preferredDate: waitDate,
+                      notes: "",
+                      createdAt: today,
+                    },
+                    ...(current.waitingList ?? []),
+                  ],
+                }),
+                "Cliente adicionada à lista de espera.",
+              );
+              setWaitClient("");
+            }}
           >
-            <option value="">Selecione a cliente</option>
-            {data.clients.map((client) => (
-              <option key={client.id} value={client.id}>
-                {client.name}
-              </option>
-            ))}
-          </select>
-          <select
-            className="form-select"
-            aria-label="Serviço desejado"
-            value={waitService}
-            onChange={(e) => setWaitService(e.target.value)}
-            required
-          >
-            <option value="">Serviço desejado</option>
-            {data.services
-              .filter((service) => service.active)
-              .map((service) => (
-                <option key={service.id} value={service.id}>
-                  {service.name}
+            <select
+              className="form-select"
+              aria-label="Cliente da lista de espera"
+              value={waitClient}
+              onChange={(e) => setWaitClient(e.target.value)}
+              required
+            >
+              <option value="">Selecione a cliente</option>
+              {data.clients.map((client) => (
+                <option key={client.id} value={client.id}>
+                  {client.name}
                 </option>
               ))}
-          </select>
-          <input
-            className="form-input"
-            type="date"
-            aria-label="Data preferida"
-            value={waitDate}
-            onChange={(e) => setWaitDate(e.target.value)}
-            required
-          />
-          <Button
-            type="submit"
-            disabled={!data.clients.length || !data.services.some((service) => service.active)}
-          >
-            <UserRoundPlus /> Adicionar
-          </Button>
-        </form>
-        {(data.waitingList ?? []).length ? (
-          <div className="waiting-list">
-            {data.waitingList.map((item) => {
-              const client = data.clients.find((entry) => entry.id === item.clientId);
-              const service = data.services.find((entry) => entry.id === item.serviceId);
-              const suggestedSlots =
-                service && item.preferredDate >= today
-                  ? availableAppointmentSlots(
-                      item.preferredDate,
-                      service.duration,
-                      data.professionals,
-                      data.appointments,
-                    ).slice(0, 3)
-                  : [];
-              const contactHref = client
-                ? waitingListContactHref(
-                    client.phone,
-                    client.name,
-                    data.salon.name,
-                    service?.name ?? "serviço",
-                  )
-                : "";
-              return (
-                <div className="waiting-row" key={item.id}>
-                  <div>
-                    <strong>{client?.name ?? "Cliente removida"}</strong>
-                    <span>
-                      {service?.name ?? "Serviço removido"} · prefere{" "}
-                      {dateLabel(item.preferredDate)}
-                    </span>
-                  </div>
-                  {suggestedSlots.length ? (
-                    <div
-                      className="waitlist-slot-list"
-                      aria-label="Horários compatíveis disponíveis"
-                    >
-                      {suggestedSlots.map(({ professional, time }) => (
+            </select>
+            <select
+              className="form-select"
+              aria-label="Serviço desejado"
+              value={waitService}
+              onChange={(e) => setWaitService(e.target.value)}
+              required
+            >
+              <option value="">Serviço desejado</option>
+              {data.services
+                .filter((service) => service.active)
+                .map((service) => (
+                  <option key={service.id} value={service.id}>
+                    {service.name}
+                  </option>
+                ))}
+            </select>
+            <input
+              className="form-input"
+              type="date"
+              aria-label="Data preferida"
+              value={waitDate}
+              onChange={(e) => setWaitDate(e.target.value)}
+              required
+            />
+            <Button
+              type="submit"
+              disabled={!data.clients.length || !data.services.some((service) => service.active)}
+            >
+              <UserRoundPlus /> Adicionar
+            </Button>
+          </form>
+          {(data.waitingList ?? []).length ? (
+            <div className="waiting-list">
+              {data.waitingList.map((item) => {
+                const client = data.clients.find((entry) => entry.id === item.clientId);
+                const service = data.services.find((entry) => entry.id === item.serviceId);
+                const suggestedSlots =
+                  service && item.preferredDate >= today
+                    ? availableAppointmentSlots(
+                        item.preferredDate,
+                        service.duration,
+                        data.professionals,
+                        data.appointments,
+                      ).slice(0, 3)
+                    : [];
+                const contactHref = client
+                  ? waitingListContactHref(
+                      client.phone,
+                      client.name,
+                      data.salon.name,
+                      service?.name ?? "serviço",
+                    )
+                  : "";
+                return (
+                  <div className="waiting-row" key={item.id}>
+                    <div>
+                      <strong>{client?.name ?? "Cliente removida"}</strong>
+                      <span>
+                        {service?.name ?? "Serviço removido"} · prefere{" "}
+                        {dateLabel(item.preferredDate)}
+                      </span>
+                    </div>
+                    {suggestedSlots.length ? (
+                      <div
+                        className="waitlist-slot-list"
+                        aria-label="Horários compatíveis disponíveis"
+                      >
+                        {suggestedSlots.map(({ professional, time }) => (
+                          <Button
+                            key={`${professional.id}-${time}`}
+                            size="sm"
+                            variant="outline"
+                            disabled={!client}
+                            onClick={() =>
+                              openEditor({
+                                kind: "appointment",
+                                clientId: item.clientId,
+                                serviceId: item.serviceId,
+                                professionalId: professional.id,
+                                date: item.preferredDate,
+                                time,
+                              })
+                            }
+                          >
+                            <CalendarDays /> {time} · {professional.name.split(" ")[0]}
+                          </Button>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="waitlist-no-slot">
+                        <span>Sem sugestão livre para essa data.</span>
                         <Button
-                          key={`${professional.id}-${time}`}
                           size="sm"
                           variant="outline"
                           disabled={!client}
@@ -398,69 +437,48 @@ export function AgendaPage({ initialDate }: { initialDate?: string }) {
                               kind: "appointment",
                               clientId: item.clientId,
                               serviceId: item.serviceId,
-                              professionalId: professional.id,
                               date: item.preferredDate,
-                              time,
                             })
                           }
                         >
-                          <CalendarDays /> {time} · {professional.name.split(" ")[0]}
+                          <CalendarDays /> Escolher horário
                         </Button>
-                      ))}
-                    </div>
-                  ) : (
-                    <div className="waitlist-no-slot">
-                      <span>Sem sugestão livre para essa data.</span>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={!client}
-                        onClick={() =>
-                          openEditor({
-                            kind: "appointment",
-                            clientId: item.clientId,
-                            serviceId: item.serviceId,
-                            date: item.preferredDate,
-                          })
-                        }
+                      </div>
+                    )}
+                    {contactHref && (
+                      <a
+                        className="reminder-whatsapp"
+                        href={contactHref}
+                        target="_blank"
+                        rel="noreferrer"
                       >
-                        <CalendarDays /> Escolher horário
-                      </Button>
-                    </div>
-                  )}
-                  {contactHref && (
-                    <a
-                      className="reminder-whatsapp"
-                      href={contactHref}
-                      target="_blank"
-                      rel="noreferrer"
+                        <MessageCircle /> Contatar
+                      </a>
+                    )}
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      aria-label={`Remover ${client?.name ?? "cliente"} da lista`}
+                      onClick={() =>
+                        update((current) => ({
+                          ...current,
+                          waitingList: current.waitingList.filter((entry) => entry.id !== item.id),
+                        }))
+                      }
                     >
-                      <MessageCircle /> Contatar
-                    </a>
-                  )}
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    aria-label={`Remover ${client?.name ?? "cliente"} da lista`}
-                    onClick={() =>
-                      update((current) => ({
-                        ...current,
-                        waitingList: current.waitingList.filter((entry) => entry.id !== item.id),
-                      }))
-                    }
-                  >
-                    <Trash2 />
-                  </Button>
-                </div>
-              );
-            })}
-          </div>
-        ) : (
-          <p className="p-4 text-xs text-muted-foreground">
-            Ainda não há clientes aguardando horário. Cadastre uma cliente acima para começar.
-          </p>
+                      <Trash2 />
+                    </Button>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <p className="p-4 text-xs text-muted-foreground">
+              Ainda não há clientes aguardando horário. Cadastre uma cliente acima para começar.
+            </p>
+          )}
+        </Panel>
         )}
-      </Panel>
       {view === "month" ? (
         <Panel className="agenda-month">
           <div className="month-grid">
