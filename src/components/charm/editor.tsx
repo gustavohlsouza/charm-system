@@ -1592,8 +1592,7 @@ function EditorForm({ editor }: { editor: EditorState }) {
               </Field>
               <Field label="Comissão por serviço (%)" full>
                 <p className="text-xs text-muted-foreground">
-                  Ajuste serviços com percentuais diferentes. Se deixar em branco, vale a comissão
-                  padrão.
+                  Deixe em 0% para usar a comissão padrão. Um percentual maior que zero substitui a taxa padrão apenas naquele serviço.
                 </p>
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   {data.services
@@ -1616,8 +1615,8 @@ function EditorForm({ editor }: { editor: EditorState }) {
                             min="0"
                             max="100"
                             step="0.1"
-                            placeholder={String(professional?.commission ?? 30)}
-                            defaultValue={professional?.commissionByService?.[item.id] ?? ""}
+                            placeholder="0 = padrão"
+                            defaultValue={professional?.commissionByService?.[item.id] ?? 0}
                             className="h-11 w-24 text-right"
                           />
                           %
