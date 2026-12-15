@@ -210,14 +210,22 @@ export function availableAppointmentSlots(
 }
 export function appointmentCommission(appointment: Appointment, data: CharmData) {
   const serviceIds = appointmentServiceIds(appointment);
-  const values =
-    appointment.servicePrices ??
-    serviceIds.map((id) => data.services.find((s) => s.id === id)?.price ?? 0);
-  const serviceGross = values.reduce((sum, value) => sum + value, 0);
+  const catalogValues = serviceIds.map((id) => data.services.find((service) => service.id === id)?.price ?? 0);
+  let values = appointment.servicePrices ?? catalogValues;
   const productGross = (appointment.products ?? []).reduce(
     (sum, item) => sum + item.unitPrice * item.quantity,
     0,
   );
+  let serviceGross = values.reduce((sum, value) => sum + value, 0);
+  // Older completed commands may have a zero snapshot or zeroed item prices.
+  // Rebuild the commission base from the configured service prices and final command total.
+  if (serviceGross <= 0 && productGross <= 0 && appointment.price > 0 && serviceIds.length > 0) {
+    const catalogGross = catalogValues.reduce((sum, value) => sum + value, 0);
+    values = catalogGross > 0
+      ? catalogValues
+      : serviceIds.map(() => appointment.price / serviceIds.length);
+    serviceGross = values.reduce((sum, value) => sum + value, 0);
+  }
   const gross = serviceGross + productGross;
   const discount = Math.min(appointment.discount ?? 0, gross);
   const expectedTotal =
@@ -225,7 +233,10 @@ export function appointmentCommission(appointment: Appointment, data: CharmData)
   const manualAdjustment = appointment.price - expectedTotal;
   const professional = data.professionals.find((p) => p.id === appointment.professionalId);
   if (!professional) return 0;
-  if (appointment.commissionAmount !== undefined) return appointment.commissionAmount;
+  // Preserve historical positive snapshots. Recompute zero snapshots so a prior missing rate
+  // does not hide a valid commission after the professional/service rate has been configured.
+  if (appointment.commissionAmount !== undefined && appointment.commissionAmount > 0)
+    return appointment.commissionAmount;
   return values.reduce((sum, value, index) => {
     const serviceId = serviceIds[index] ?? "";
     const share = gross > 0 ? value / gross : 0;
