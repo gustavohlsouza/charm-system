@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { toast } from "sonner";
 import { useAuth } from "./auth-context";
 import { createEmptyWorkspace } from "./demo";
+import { nailServiceAdditions, SERVICE_CATALOG_VERSION } from "./service-catalog";
 import {
   completeAppointment,
   conflictingAppointment,
@@ -43,6 +44,26 @@ interface CharmContextValue {
   clearWorkspace: () => void;
 }
 const CharmContext = createContext<CharmContextValue | null>(null);
+function migrateDefaultServiceCatalog(data: CharmData, actor: string): CharmData {
+  if ((data.salon.serviceCatalogVersion ?? 0) >= SERVICE_CATALOG_VERSION) return data;
+  const existingIds = new Set(data.services.map((service) => service.id));
+  const additions = nailServiceAdditions.filter((service) => !existingIds.has(service.id));
+  return {
+    ...data,
+    services: [...data.services, ...additions],
+    salon: { ...data.salon, serviceCatalogVersion: SERVICE_CATALOG_VERSION },
+    auditLog: [
+      {
+        id: crypto.randomUUID(),
+        at: new Date().toISOString(),
+        actor,
+        action: `Catálogo atualizado: ${additions.length} novos serviços de unhas adicionados`,
+        areas: ["Serviços"],
+      },
+      ...(data.auditLog ?? []),
+    ].slice(0, 500),
+  };
+}
 export function CharmProvider({ children }: { children: ReactNode }) {
   const auth = useAuth();
   const [data, setData] = useState<CharmData>(() => createEmptyWorkspace());
@@ -64,7 +85,12 @@ export function CharmProvider({ children }: { children: ReactNode }) {
     const day = localDay();
     setToday(day);
     try {
-      const loaded = localRepository.read() ?? createEmptyWorkspace();
+      const stored = localRepository.read() ?? createEmptyWorkspace();
+      const loaded = migrateDefaultServiceCatalog(
+        stored,
+        auth.session?.user.email ?? "Sistema",
+      );
+      if (loaded !== stored) localRepository.write(loaded);
       dataRef.current = loaded;
       setData(loaded);
     } catch {
@@ -94,8 +120,53 @@ export function CharmProvider({ children }: { children: ReactNode }) {
       )
       .then((workspace) => {
         if (salonIdRef.current !== membership.salon_id) return;
-        const remoteData = parseCharmData(workspace.data);
-        versionRef.current = workspace.version;
+        let remoteData = parseCharmData(workspace.data);
+        let remoteVersion = workspace.version;
+        const migratedData = migrateDefaultServiceCatalog(
+          remoteData,
+          auth.session?.user.email ?? "Sistema",
+        );
+        if (migratedData !== remoteData) {
+          try {
+            remoteVersion = await charmAuth.rpc<number>(
+              "save_salon_workspace",
+              {
+                p_salon_id: membership.salon_id,
+                p_expected_version: workspace.version,
+                p_payload: migratedData,
+              },
+              auth.session!.access_token,
+            );
+            remoteData = migratedData;
+          } catch {
+            const latest = await charmAuth.rpc<{ version: number; data: unknown }>(
+              "get_salon_workspace",
+              { p_salon_id: membership.salon_id },
+              auth.session!.access_token,
+            );
+            const latestData = parseCharmData(latest.data);
+            if ((latestData.salon.serviceCatalogVersion ?? 0) >= SERVICE_CATALOG_VERSION) {
+              remoteData = latestData;
+              remoteVersion = latest.version;
+            } else {
+              const retryData = migrateDefaultServiceCatalog(
+                latestData,
+                auth.session?.user.email ?? "Sistema",
+              );
+              remoteVersion = await charmAuth.rpc<number>(
+                "save_salon_workspace",
+                {
+                  p_salon_id: membership.salon_id,
+                  p_expected_version: latest.version,
+                  p_payload: retryData,
+                },
+                auth.session!.access_token,
+              );
+              remoteData = retryData;
+            }
+          }
+        }
+        versionRef.current = remoteVersion;
         dataRef.current = remoteData;
         localRepository.write(remoteData);
         setData(remoteData);
