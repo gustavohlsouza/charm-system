@@ -232,11 +232,15 @@ export function CharmProvider({ children }: { children: ReactNode }) {
                 ...Object.keys(nextProfessional.commissionByService ?? {}),
               ]);
               for (const serviceId of serviceIds) {
-                const before = previousProfessional.commissionByService?.[serviceId];
-                const after = nextProfessional.commissionByService?.[serviceId];
-                if (before === after) continue;
+                const before = previousProfessional.commissionByService?.[serviceId] ?? 0;
+                const after = nextProfessional.commissionByService?.[serviceId] ?? 0;
+                const beforeOverride = before > 0 ? before : undefined;
+                const afterOverride = after > 0 ? after : undefined;
+                if (beforeOverride === afterOverride) continue;
                 const serviceName = updated.services.find((item) => item.id === serviceId)?.name ?? "serviço";
-                changes.push(`${serviceName}: ${before ?? previousProfessional.commission}% → ${after ?? nextProfessional.commission}%`);
+                const beforeLabel = beforeOverride === undefined ? `${previousProfessional.commission}% padrão` : `${beforeOverride}%`;
+                const afterLabel = afterOverride === undefined ? `${nextProfessional.commission}% padrão` : `${afterOverride}%`;
+                changes.push(`${serviceName}: ${beforeLabel} → ${afterLabel}`);
               }
               return changes.length ? [`${nextProfessional.name} — ${changes.join(", ")}`] : [];
             });
