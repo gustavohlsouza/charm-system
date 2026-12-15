@@ -1,5 +1,13 @@
 import { useState } from "react";
-import { Wallet, TrendingUp, CalendarDays, ArrowUpRight, Users } from "lucide-react";
+import {
+  Wallet,
+  TrendingUp,
+  CalendarDays,
+  ArrowUpRight,
+  Download,
+  Printer,
+  MessageCircle,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DateInput } from "./date-input";
 import { useCharm } from "@/features/charm/store";
@@ -11,15 +19,19 @@ import {
   localDay,
   dateLabel,
   appointmentServiceIds,
-  minutes,
+  appointmentCommission,
+  serviceProductUsage,
+  clientFollowupHref,
+  professionalAvailableMinutes,
 } from "@/features/charm/logic";
 import { PageHeading, Panel, StatCard, Field, EmptyState, Avatar } from "./shared";
 import { RevenueChart, RankingChart } from "./charts";
 export function ReportsPage() {
-  const { data, today } = useCharm();
+  const { data, today, update } = useCharm();
   const defaults = monthRange(today);
   const [startValue, setStart] = useState<string | null>(null);
   const [endValue, setEnd] = useState<string | null>(null);
+  const [payoutAmounts, setPayoutAmounts] = useState<Record<string, string>>({});
   const start = startValue ?? defaults.start;
   const end = endValue ?? defaults.end;
   const totals = periodTotals(data, start, end);
@@ -63,35 +75,15 @@ export function ReportsPage() {
     .filter((item) => item.active)
     .map((professional) => {
       const hasConfiguredAvailability = Boolean(professional.availability);
-      const schedule = professional.availability ?? {
-        days: [1, 2, 3, 4, 5],
-        start: "09:00",
-        end: "18:00",
-        blockedDates: [],
-      };
       const firstDay = parseDay(start);
       const lastDay = parseDay(end);
-      const periodDays = Math.max(
-        0,
-        Math.floor((lastDay.getTime() - firstDay.getTime()) / 86400000) + 1,
-      );
-      const fullWeeks = Math.floor(periodDays / 7);
-      const remainder = periodDays % 7;
-      let workingDays = fullWeeks * schedule.days.length;
-      for (let offset = 0; offset < remainder; offset++)
-        if (schedule.days.includes((firstDay.getDay() + offset) % 7)) workingDays++;
-      const blocked = new Set(schedule.blockedDates);
-      const blockedWorkingDays = [...blocked].filter((day) => {
-        const blockedDate = parseDay(day);
-        return (
-          blockedDate >= firstDay &&
-          blockedDate <= lastDay &&
-          schedule.days.includes(blockedDate.getDay())
-        );
-      }).length;
-      const availableMinutes =
-        Math.max(0, workingDays - blockedWorkingDays) *
-        Math.max(0, minutes(schedule.end) - minutes(schedule.start));
+      let availableMinutes = 0;
+      for (
+        const cursor = new Date(firstDay);
+        cursor <= lastDay;
+        cursor.setDate(cursor.getDate() + 1)
+      )
+        availableMinutes += professionalAvailableMinutes(professional, localDay(cursor));
       const bookedMinutes = periodAppointments
         .filter(
           (item) =>
@@ -107,6 +99,129 @@ export function ReportsPage() {
         hasConfiguredAvailability,
       };
     });
+  const serviceMargins = new Map<
+    string,
+    { revenue: number; materials: number; commission: number }
+  >();
+  for (const appointment of periodAppointments.filter((item) => item.status === "concluido")) {
+    const serviceIds = appointmentServiceIds(appointment);
+    const serviceValues =
+      appointment.servicePrices ??
+      serviceIds.map((id) => data.services.find((service) => service.id === id)?.price ?? 0);
+    const servicesGross = serviceValues.reduce((sum, value) => sum + value, 0);
+    const retailGross = (appointment.products ?? []).reduce(
+      (sum, item) => sum + item.quantity * item.unitPrice,
+      0,
+    );
+    const gross = servicesGross + retailGross;
+    const discount = Math.min(appointment.discount ?? 0, gross);
+    const adjustment =
+      appointment.price - (Math.max(0, gross - discount) + (appointment.surcharge ?? 0));
+    const netLines = serviceValues.map((value) =>
+      gross > 0 ? Math.max(0, value + ((adjustment - discount) * value) / gross) : 0,
+    );
+    const netTotal = netLines.reduce((sum, value) => sum + value, 0);
+    const usage = appointment.serviceUsage ?? serviceProductUsage(serviceIds, data);
+    const materialCost = usage.reduce((sum, line) => {
+      const cost =
+        line.unitPrice || data.products.find((product) => product.id === line.productId)?.cost || 0;
+      return sum + cost * line.quantity;
+    }, 0);
+    const commission = appointmentCommission(appointment, data);
+    serviceIds.forEach((serviceId, index) => {
+      const row = serviceMargins.get(serviceId) ?? { revenue: 0, materials: 0, commission: 0 };
+      const share = netTotal > 0 ? (netLines[index] ?? 0) / netTotal : 0;
+      row.revenue += netLines[index] ?? 0;
+      row.materials += materialCost * share;
+      row.commission += commission * share;
+      serviceMargins.set(serviceId, row);
+    });
+  }
+  const profitableServices = [...serviceMargins.entries()]
+    .map(([id, values]) => ({
+      id,
+      name: data.services.find((item) => item.id === id)?.name ?? "Serviço removido",
+      ...values,
+      profit: values.revenue - values.materials - values.commission,
+      margin:
+        values.revenue > 0
+          ? ((values.revenue - values.materials - values.commission) / values.revenue) * 100
+          : 0,
+    }))
+    .sort((a, b) => b.profit - a.profit);
+  const commissionRows = data.professionals.map((professional) => {
+    const earned = periodAppointments
+      .filter((item) => item.status === "concluido" && item.professionalId === professional.id)
+      .reduce((sum, item) => sum + appointmentCommission(item, data), 0);
+    const paid = (data.commissionPayments ?? [])
+      .filter(
+        (item) =>
+          item.professionalId === professional.id &&
+          item.periodStart === start &&
+          item.periodEnd === end,
+      )
+      .reduce((sum, item) => sum + item.amount, 0);
+    return { professional, earned, paid, balance: Math.max(0, earned - paid) };
+  });
+  const exportCsv = () => {
+    const quote = (value: unknown) => `"${String(value ?? "").replaceAll('"', '""')}"`;
+    const rows = [
+      ["Data", "Tipo", "Descrição", "Categoria", "Valor", "Pagamento", "Profissional", "Cliente"],
+      ...data.transactions
+        .filter((item) => item.date >= start && item.date <= end)
+        .map((item) => [
+          item.date,
+          item.type,
+          item.description,
+          item.category,
+          item.amount.toFixed(2),
+          item.payment,
+          data.professionals.find((person) => person.id === item.professionalId)?.name ?? "",
+          data.appointments.find((appointment) => appointment.id === item.appointmentId)?.clientId
+            ? (data.clients.find(
+                (client) =>
+                  client.id ===
+                  data.appointments.find((appointment) => appointment.id === item.appointmentId)
+                    ?.clientId,
+              )?.name ?? "")
+            : "",
+        ]),
+    ];
+    const url = URL.createObjectURL(
+      new Blob(["\uFEFF" + rows.map((row) => row.map(quote).join(";")).join("\r\n")], {
+        type: "text/csv;charset=utf-8",
+      }),
+    );
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `charm-relatorio-${start}-${end}.csv`;
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+  const exportCommissionCsv = () => {
+    const quote = (value: unknown) => `"${String(value ?? "").replaceAll('"', '""')}"`;
+    const rows = [
+      ["Profissional", "Período inicial", "Período final", "Gerado", "Repassado", "Em aberto"],
+      ...commissionRows.map(({ professional, earned, paid, balance }) => [
+        professional.name,
+        start,
+        end,
+        earned.toFixed(2),
+        paid.toFixed(2),
+        balance.toFixed(2),
+      ]),
+    ];
+    const url = URL.createObjectURL(
+      new Blob(["\uFEFF" + rows.map((row) => row.map(quote).join(";")).join("\r\n")], {
+        type: "text/csv;charset=utf-8",
+      }),
+    );
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `charm-comissoes-${start}-${end}.csv`;
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
   const clients = ranking(data.clients, "clientId");
   const days = Math.floor((parseDay(end).getTime() - parseDay(start).getTime()) / 86400000) + 1;
   const buckets = Math.min(Math.max(days, 0), 14);
@@ -133,6 +248,24 @@ export function ReportsPage() {
       <PageHeading
         title="Relatórios"
         subtitle="Transforme os resultados do seu salão em novos caminhos."
+        action={
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" type="button" onClick={exportCsv} disabled={start > end}>
+              <Download /> Exportar CSV
+            </Button>
+            <Button
+              variant="outline"
+              type="button"
+              onClick={exportCommissionCsv}
+              disabled={start > end}
+            >
+              <Download /> Comissões CSV
+            </Button>
+            <Button variant="outline" type="button" onClick={() => window.print()}>
+              <Printer /> Imprimir
+            </Button>
+          </div>
+        }
       />
       <div className="filter-bar">
         <Field label="De">
@@ -273,7 +406,7 @@ export function ReportsPage() {
         </Panel>
         <Panel
           title="Ocupação da equipe"
-          subtitle="Tempo agendado em relação aos horários disponíveis cadastrados."
+          subtitle="Tempo reservado em relação à jornada e às pausas cadastradas."
         >
           <div className="grid gap-4 p-5">
             {occupancy.map(
@@ -326,11 +459,167 @@ export function ReportsPage() {
                     </span>
                   </span>
                   <span className="text-[11px] text-muted-foreground">{daysAway} dias</span>
+                  {clientFollowupHref(client.phone, client.name, data.salon.name, daysAway) && (
+                    <a
+                      className="reminder-whatsapp"
+                      href={clientFollowupHref(
+                        client.phone,
+                        client.name,
+                        data.salon.name,
+                        daysAway,
+                      )}
+                      target="_blank"
+                      rel="noreferrer"
+                      aria-label={`Convidar ${client.name} para voltar pelo WhatsApp`}
+                    >
+                      <MessageCircle /> Convidar
+                    </a>
+                  )}
                 </div>
               ))}
             </div>
           ) : (
             <EmptyState message="Nenhuma cliente está há 60 dias sem atendimento." />
+          )}
+        </Panel>
+        <Panel
+          title="Rentabilidade por serviço"
+          subtitle="Receita menos materiais consumidos e comissões estimadas no período."
+        >
+          {profitableServices.length ? (
+            <div className="table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Serviço</th>
+                    <th>Receita</th>
+                    <th>Materiais</th>
+                    <th>Comissão</th>
+                    <th>Contribuição</th>
+                    <th>Margem</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {profitableServices.map((item) => (
+                    <tr key={item.id}>
+                      <td>{item.name}</td>
+                      <td>{money(item.revenue)}</td>
+                      <td>{money(item.materials)}</td>
+                      <td>{money(item.commission)}</td>
+                      <td className={item.profit < 0 ? "text-rose" : "text-sage"}>
+                        {money(item.profit)}
+                      </td>
+                      <td>{item.margin.toFixed(1)}%</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <EmptyState message="Conclua atendimentos com serviços para estimar a rentabilidade." />
+          )}
+        </Panel>
+        <Panel
+          title="Comissões e repasses"
+          subtitle={`Comissões dos atendimentos concluídos no período ${dateLabel(start)} a ${dateLabel(end)}. Repasses ficam registrados como despesas no financeiro.`}
+        >
+          <div className="table-wrap">
+            <table className="data-table commission-table">
+              <thead>
+                <tr>
+                  <th>Profissional</th>
+                  <th>Comissão gerada</th>
+                  <th>Repassado</th>
+                  <th>Em aberto</th>
+                  <th>Registrar repasse</th>
+                </tr>
+              </thead>
+              <tbody>
+                {commissionRows.map(({ professional, earned, paid, balance }) => {
+                  const key = `${professional.id}:${start}:${end}`;
+                  const amount = payoutAmounts[key] ?? balance.toFixed(2);
+                  return (
+                    <tr key={professional.id}>
+                      <td>{professional.name}</td>
+                      <td>{money(earned)}</td>
+                      <td>{money(paid)}</td>
+                      <td>
+                        <strong>{money(balance)}</strong>
+                      </td>
+                      <td>
+                        <form
+                          className="commission-payout-form"
+                          onSubmit={(event) => {
+                            event.preventDefault();
+                            const value = Number(amount);
+                            if (!Number.isFinite(value) || value <= 0 || value > balance) return;
+                            const paymentId = crypto.randomUUID();
+                            const note = `Repasse da comissão de ${dateLabel(start)} a ${dateLabel(end)}`;
+                            const saved = update(
+                              (current) => ({
+                                ...current,
+                                commissionPayments: [
+                                  ...(current.commissionPayments ?? []),
+                                  {
+                                    id: paymentId,
+                                    professionalId: professional.id,
+                                    amount: value,
+                                    date: today,
+                                    periodStart: start,
+                                    periodEnd: end,
+                                    note,
+                                  },
+                                ],
+                                transactions: [
+                                  {
+                                    id: paymentId,
+                                    type: "despesa",
+                                    description: `Repasse · ${professional.name}`,
+                                    category: "Comissões",
+                                    amount: value,
+                                    date: today,
+                                    payment: "Transferência",
+                                    professionalId: professional.id,
+                                    commissionPeriodStart: start,
+                                    commissionPeriodEnd: end,
+                                  },
+                                  ...current.transactions,
+                                ],
+                              }),
+                              "Repasse de comissão registrado.",
+                            );
+                            if (saved) setPayoutAmounts((current) => ({ ...current, [key]: "" }));
+                          }}
+                        >
+                          <input
+                            className="form-input"
+                            type="number"
+                            min="0.01"
+                            max={balance}
+                            step="0.01"
+                            value={amount}
+                            onChange={(event) =>
+                              setPayoutAmounts((current) => ({
+                                ...current,
+                                [key]: event.target.value,
+                              }))
+                            }
+                            aria-label={`Valor do repasse para ${professional.name}`}
+                            disabled={!balance}
+                          />
+                          <Button type="submit" size="sm" disabled={!balance || !amount}>
+                            Pagar
+                          </Button>
+                        </form>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          {!commissionRows.length && (
+            <EmptyState message="Cadastre profissionais para acompanhar as comissões." />
           )}
         </Panel>
       </div>
