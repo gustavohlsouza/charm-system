@@ -8,15 +8,15 @@
 4. Em **Authentication → Providers**, habilite e-mail/senha. Em **URL Configuration**, adicione os endereços de retorno do app, como `http://localhost:5173/login` e o domínio publicado com `/login`.
 5. Crie o primeiro usuário em **Authentication → Users → Add user** (ou cadastre a conta pelo fluxo de convite que será usado depois). Esse primeiro usuário será a gerência inicial; ao entrar no app, ele cria o salão e importa os dados que já existirem neste navegador.
 6. Configure as variáveis `VITE_SUPABASE_URL` e `VITE_SUPABASE_PUBLISHABLE_KEY` copiando `.env.example` para `.env.local`. Reinicie o servidor. A chave publicável/anon pode ficar no frontend; **nunca** use `service_role` aqui.
-7. Publique a Edge Function de convite com o Supabase CLI, a partir da raiz do repositório:
+7. Publique a Edge Function de convite com o Supabase CLI, a partir da raiz do repositório. A configuração em `supabase/config.toml` desativa a verificação JWT do gateway **somente** para `invite-member`, para que requisições OPTIONS do navegador cheguem à função. Depois do deploy, a função continua validando o token com `auth.getUser()` e exige permissão de gerência via `prepare_salon_invitation` antes de criar o convite:
 
    ```sh
    supabase login
-   supabase link --project-ref SEU_PROJECT_REF
+   supabase link --project-ref squfussuxrdmyyxjjhjv
    supabase functions deploy invite-member
    ```
 
-   A função valida o token do usuário com `auth.getUser()` e verifica a permissão de gerência antes de criar o convite. Ela precisa do segredo `SUPABASE_SERVICE_ROLE_KEY`, que o runtime das Edge Functions disponibiliza automaticamente. Nunca copie esse segredo para o app, `.env.local` ou GitHub.
+   Ela precisa do segredo `SUPABASE_SERVICE_ROLE_KEY`, que o runtime das Edge Functions disponibiliza automaticamente. Nunca copie esse segredo para o app, `.env.local` ou GitHub.
 
 8. Entre no Charm com o primeiro usuário. A aba **Usuários e permissões** permite convidar usuários e ajustar seus acessos individualmente.
 
