@@ -169,12 +169,13 @@ export function ReportsPage() {
         ),
       ),
     ];
-    const rateLabel =
+    const rateLabel = `${
       rates.length === 0
         ? `${professional.commission}% padrão`
         : rates.length === 1
           ? `${rates[0]}% aplicado`
-          : "Variável por serviço";
+          : "Variável por serviço"
+    } · ${completedForProfessional.length} ${completedForProfessional.length === 1 ? "atendimento" : "atendimentos"}`;
     return {
       professional,
       rateLabel,
