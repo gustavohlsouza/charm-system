@@ -276,7 +276,7 @@ begin
       when coalesce((v_permissions ->> 'inventory')::boolean, false)
         or coalesce((v_permissions ->> 'reports')::boolean, false) then v_data -> 'products'
       when v_role = 'receptionist' and coalesce((v_permissions ->> 'charge')::boolean, false) then (
-        select coalesce(jsonb_agg(entry.value || jsonb_build_object('cost', 0, 'price', 0)), '[]'::jsonb)
+        select coalesce(jsonb_agg(entry.value || jsonb_build_object('price', 0)), '[]'::jsonb)
         from jsonb_array_elements(v_data -> 'products') as entry(value)
       )
       else '[]'::jsonb end,
