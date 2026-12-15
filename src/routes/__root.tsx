@@ -13,6 +13,8 @@ import { useEffect, type ReactNode } from "react";
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { CharmProvider } from "@/features/charm/store";
+import { AuthProvider } from "@/features/charm/auth-context";
+import { AuthGate } from "@/components/charm/auth-gate";
 import { AppShell } from "@/components/charm/shell";
 import { Toaster } from "@/components/ui/sonner";
 import { Button } from "@/components/ui/button";
@@ -133,12 +135,16 @@ function RootComponent() {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <CharmProvider>
-        <AppShell>
-          <Outlet />
-        </AppShell>
-        <Toaster position="bottom-right" />
-      </CharmProvider>
+      <AuthProvider>
+        <CharmProvider>
+          <AuthGate>
+            <AppShell>
+              <Outlet />
+            </AppShell>
+          </AuthGate>
+          <Toaster position="bottom-right" />
+        </CharmProvider>
+      </AuthProvider>
     </QueryClientProvider>
   );
 }
