@@ -44,6 +44,18 @@ export function appointmentReminderHref(
     ? `https://wa.me/55${digits.replace(/^55/, "")}?text=${encodeURIComponent(message)}`
     : "";
 }
+export function waitingListContactHref(
+  phone: string,
+  clientName: string,
+  salonName: string,
+  serviceName: string,
+) {
+  const digits = phone.replace(/\D/g, "");
+  const message = `Olá, ${clientName}! Você está na lista de espera para ${serviceName} no ${salonName}. Ainda tem interesse em receber um aviso quando surgir um horário?`;
+  return digits.length >= 10
+    ? `https://wa.me/55${digits.replace(/^55/, "")}?text=${encodeURIComponent(message)}`
+    : "";
+}
 export const initials = (name: string) =>
   name
     .split(" ")
@@ -114,6 +126,9 @@ export function appointmentCommission(appointment: Appointment, data: CharmData)
   const gross = serviceGross + productGross;
   const serviceDiscount =
     gross > 0 ? (Math.min(appointment.discount ?? 0, gross) * serviceGross) / gross : 0;
+  const expectedTotal =
+    Math.max(0, gross - Math.min(appointment.discount ?? 0, gross)) + (appointment.surcharge ?? 0);
+  const manualAdjustment = appointment.price - expectedTotal;
   const professional = data.professionals.find((p) => p.id === appointment.professionalId);
   if (!professional) return 0;
   if (appointment.commissionAmount !== undefined) return appointment.commissionAmount;
@@ -121,7 +136,11 @@ export function appointmentCommission(appointment: Appointment, data: CharmData)
     const serviceId = serviceIds[index] ?? "";
     const share = serviceGross > 0 ? value / serviceGross : 0;
     const rate = professional.commissionByService?.[serviceId] ?? professional.commission;
-    return sum + (Math.max(0, value - serviceDiscount * share) * rate) / 100;
+    const adjustedServiceValue = Math.max(
+      0,
+      value - serviceDiscount * share + manualAdjustment * share,
+    );
+    return sum + (adjustedServiceValue * rate) / 100;
   }, 0);
 }
 export function serviceProductUsage(serviceIds: string[], data: CharmData) {
