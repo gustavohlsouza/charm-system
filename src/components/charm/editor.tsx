@@ -104,7 +104,7 @@ function findClientDayAppointments(appointments: Appointment[], selected: Appoin
         !["cancelado", "faltou"].includes(item.status),
     )
     .sort((a, b) => a.time.localeCompare(b.time));
-  return new Set(result.map((item) => item.professionalId)).size > 1 ? result : [];
+  return result;
 }
 function GroupCommandForm({ appointments }: { appointments: Appointment[] }) {
   const { data, can, update, closeEditor, confirm, openEditor } = useCharm();
