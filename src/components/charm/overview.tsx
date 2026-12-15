@@ -93,6 +93,13 @@ export function OverviewPage() {
           </Button>
         }
       />
+      {isProfessional && !professionalId && (
+        <Panel title="Perfil profissional não vinculado">
+          <p className="p-4 text-sm text-muted-foreground">
+            Peça à gerência para vincular seu usuário ao seu cadastro em Usuários e permissões. Depois disso, seu resumo e seus horários aparecerão aqui.
+          </p>
+        </Panel>
+      )}
       <div className="stat-grid" aria-label="Resumo de hoje">
         <StatCard
           label={isProfessional ? "Comissões hoje" : "Recebido hoje"}
