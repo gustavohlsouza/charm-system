@@ -1,26 +1,41 @@
 # Banco do Charm no Supabase
 
-## Criar as estruturas
+## Preparar o banco e o primeiro acesso
 
 1. Abra o projeto correto no Supabase e vá para **SQL Editor**.
-2. Abra [`supabase-schema.sql`](./supabase-schema.sql), copie o arquivo inteiro e execute como uma única consulta.
-3. Confira se o editor terminou sem erro. As tabelas ficam no schema `public`.
+2. Abra [`supabase-schema.sql`](./supabase-schema.sql), copie o arquivo inteiro e execute.
+3. Em seguida, abra [`user-permissions.sql`](./user-permissions.sql), copie o conteúdo inteiro e execute. Rode os scripts nesta ordem e confira se ambos terminaram sem erro.
+4. Em **Authentication → Providers**, habilite e-mail/senha. Em **URL Configuration**, adicione os endereços de retorno do app, como `http://localhost:5173/login` e o domínio publicado com `/login`.
+5. Crie o primeiro usuário em **Authentication → Users → Add user** (ou cadastre a conta pelo fluxo de convite que será usado depois). Esse primeiro usuário será a gerência inicial; ao entrar no app, ele cria o salão e importa os dados que já existirem neste navegador.
+6. Configure as variáveis `VITE_SUPABASE_URL` e `VITE_SUPABASE_PUBLISHABLE_KEY` copiando `.env.example` para `.env.local`. Reinicie o servidor. A chave publicável/anon pode ficar no frontend; **nunca** use `service_role` aqui.
+7. Publique a Edge Function de convite com o Supabase CLI, a partir da raiz do repositório:
 
-O script cria `salons`, `salon_members` e `salon_workspace`, habilita RLS, bloqueia acesso anônimo e disponibiliza duas funções RPC:
+   ```sh
+   supabase login
+   supabase link --project-ref SEU_PROJECT_REF
+   supabase functions deploy invite-member
+   ```
 
-- `create_salon_workspace(payload)`: cria o salão e define o usuário autenticado como proprietário.
-- `save_salon_workspace(salon_id, expected_version, payload)`: salva o estado Charm inteiro de forma atômica e rejeita gravações feitas sobre uma versão desatualizada.
+   A função de convite precisa do segredo `SUPABASE_SERVICE_ROLE_KEY`, que o runtime das Edge Functions disponibiliza automaticamente. Nunca copie esse segredo para o app, `.env.local` ou GitHub.
+
+8. Entre no Charm com o primeiro usuário. A aba **Usuários e permissões** permite convidar usuários e ajustar seus acessos individualmente.
+
+Os scripts criam `salons`, `salon_members`, `salon_workspace` e `salon_invites`, habilitam RLS e disponibilizam funções RPC seguras:
+
+- `create_salon_workspace(payload)`: cria o salão e define o usuário autenticado como gerente.
+- `my_salon_memberships()`, `get_salon_workspace(salon_id)` e `save_salon_workspace(salon_id, expected_version, payload)`: listam os salões, leem somente os dados permitidos e salvam alterações autorizadas com controle de versão.
+- `list_salon_members`, `prepare_salon_invitation`, `update_salon_member` e `cancel_salon_invitation`: administram acessos somente para a gerência.
 
 O payload segue o formato `CharmData` já validado em `src/features/charm/storage.ts`. Esta primeira etapa mantém o estado agregado em JSONB para preservar juntas as alterações de agenda, caixa, estoque e financeiro. Não é uma migração de dados antigos nem uma estrutura analítica com uma tabela por cadastro.
 
-## Segurança e estado atual do aplicativo
+## Perfis e permissões
 
-As políticas usam `auth.uid()` e não permitem que visitantes anônimos leiam ou alterem os dados. Por isso, **não habilite políticas públicas para fazer o app funcionar sem login** e nunca coloque a chave `service_role` no navegador.
+Os perfis iniciais são **Gerência**, **Supervisão** e **Profissional**. A gerência tem acesso total; supervisão começa com as áreas de operação; profissional começa com agenda, serviços e visão geral. Na aba **Usuários e permissões**, a gerência pode ativar/desativar acessos individuais por área. O banco também verifica esses acessos antes de devolver ou gravar dados, então esconder um item de menu não é a única barreira.
 
-O aplicativo ainda usa `localRepository` no navegador. O script prepara a camada de dados, mas a tela de login, a seleção/criação do salão e o adaptador Supabase ainda precisam ser implementados antes que as alterações do aplicativo sejam sincronizadas com o banco. Até lá, o Charm continua operando localmente e os dados do navegador não são enviados ao Supabase.
+As políticas usam `auth.uid()` e não permitem que visitantes anônimos leiam ou alterem os dados. Não habilite políticas públicas para contornar o login e nunca coloque a chave `service_role` no navegador. A leitura para perfis sem acesso a clientes/equipe mascara dados pessoais e financeiros que não são necessários para a agenda.
 
-O campo `role` já reserva `owner`, `admin`, `reception`, `professional` e `finance`. Como todo o estado do salão fica em um único documento JSON, esta versão do esquema dá acesso ao documento inteiro a cada membro autenticado. Mantenha somente o proprietário como membro até implementarmos permissões por função e por área. Não convide a equipe para este workspace ainda.
+O estado atual fica em um documento JSON versionado para manter agenda, comanda, caixa e estoque consistentes. A camada de sincronização filtra as coleções que cada perfil pode ler ou gravar. Esta estrutura ainda não oferece isolamento de agenda por profissional: o acesso à agenda autorizada inclui os agendamentos do salão.
 
-## Próxima etapa para conectar
+## Dados existentes e validação
 
-Depois de executar o SQL, será preciso implementar autenticação Supabase, buscar os salões em que `auth.uid()` é membro, oferecer criação do primeiro salão usando os dados locais atuais e persistir as alterações via RPC com `version`. A chave pública do projeto pode ser configurada como variável de ambiente do frontend; a chave `service_role` nunca deve ser compartilhada ou incluída no projeto.
+O primeiro salão recebe os dados locais do navegador que iniciou a configuração. Os dados locais de outros computadores não são combinados automaticamente; faça um backup e importe-o antes de criar o salão, se esses dados precisarem ser preservados. Não foi executado SQL no seu projeto Supabase por aqui: aplique os dois scripts no SQL Editor e configure URL/chave antes do primeiro acesso.
