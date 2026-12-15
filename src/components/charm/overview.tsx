@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useCharm } from "@/features/charm/store";
+import { useAuth } from "@/features/charm/auth-context";
 import {
   dateLabel,
   localDay,
@@ -29,7 +30,24 @@ import {
 import { PageHeading, StatCard, Panel, AppointmentTable, EmptyState } from "./shared";
 import { RevenueChart } from "./charts";
 export function OverviewPage() {
-  const { data, today, openEditor } = useCharm();
+  const { data, today, openEditor, can } = useCharm();
+  const { currentMembership } = useAuth();
+  const isProfessional = currentMembership?.role === "professional";
+  const professionalId = currentMembership?.professional_id ?? "";
+  const scopedAppointments = isProfessional
+    ? data.appointments.filter((item) => professionalId && item.professionalId === professionalId)
+    : data.appointments;
+  const scopedClientIds = new Set(scopedAppointments.map((item) => item.clientId));
+  const overviewData = isProfessional
+    ? {
+        ...data,
+        appointments: scopedAppointments,
+        clients: data.clients.filter((client) => scopedClientIds.has(client.id)),
+        professionals: data.professionals.filter((professional) => professional.id === professionalId),
+        transactions: data.transactions.filter((transaction) => transaction.professionalId === professionalId),
+        commissionPayments: (data.commissionPayments ?? []).filter((payment) => payment.professionalId === professionalId),
+      }
+    : data;
   const navigate = useNavigate();
   const [selected, setSelected] = useState<string | null>(null);
   const [period, setPeriod] = useState("week");
@@ -37,8 +55,8 @@ export function OverviewPage() {
   const range = monthRange(today);
   const monthly = periodTotals(data, range.start, range.end);
   const daily = periodTotals(data, today, today);
-  const allToday = data.appointments.filter((a) => a.date === today && a.status !== "cancelado");
-  const appointments = data.appointments
+  const allToday = overviewData.appointments.filter((a) => a.date === today && a.status !== "cancelado");
+  const appointments = overviewData.appointments
     .filter((a) => a.date === selectedDay && ["pendente", "confirmado"].includes(a.status))
     .sort((a, b) => a.time.localeCompare(b.time));
   const chartData = Array.from({ length: period === "week" ? 7 : 14 }, (_, i) => {
@@ -52,10 +70,10 @@ export function OverviewPage() {
       expenses: totals.expenses,
     };
   });
-  const popular = data.services
+  const popular = overviewData.services
     .map((service) => ({
       ...service,
-      count: data.appointments.filter(
+      count: overviewData.appointments.filter(
         (a) => appointmentServiceIds(a).includes(service.id) && a.status === "concluido",
       ).length,
     }))
@@ -77,8 +95,8 @@ export function OverviewPage() {
       />
       <div className="stat-grid" aria-label="Resumo de hoje">
         <StatCard
-          label="Recebido hoje"
-          value={money(daily.income)}
+          label={isProfessional ? "Comissões hoje" : "Recebido hoje"}
+          value={money(isProfessional ? daily.commissions : daily.income)}
           icon={Wallet}
           color="sage"
           note={
@@ -101,18 +119,18 @@ export function OverviewPage() {
           }
         />
         <StatCard
-          label="Clientes"
-          value={String(data.clients.length).padStart(2, "0")}
+          label={isProfessional ? "Clientes na sua agenda" : "Clientes"}
+          value={String(overviewData.clients.length).padStart(2, "0")}
           icon={Users}
           color="rose"
           note="Na sua base de atendimento"
         />
         <StatCard
-          label="Saldo neste mês"
-          value={money(monthly.balance)}
+          label={isProfessional ? "Comissões neste mês" : "Saldo neste mês"}
+          value={money(isProfessional ? monthly.commissions : monthly.balance)}
           icon={TrendingUp}
           color="gold"
-          note={`Entradas e despesas de ${dateLabel(today, { month: "long" })}`}
+          note={isProfessional ? `${monthly.completed.length} atendimentos concluídos no mês` : `Entradas e despesas de ${dateLabel(today, { month: "long" })}`}
         />
       </div>
       <div className="dashboard-grid">
@@ -143,44 +161,46 @@ export function OverviewPage() {
               </Button>
             </div>
           </Panel>
-          <Panel
-            title="Faturamento"
-            subtitle="Acompanhe o movimento do seu salão."
-            action={
-              <select
-                className="form-select h-8 text-[10px]"
-                aria-label="Período do gráfico"
-                value={period}
-                onChange={(e) => setPeriod(e.target.value)}
-              >
-                <option value="week">Últimos 7 dias</option>
-                <option value="fortnight">Últimos 14 dias</option>
-              </select>
-            }
-          >
-            <div className="mb-2 flex gap-5 px-6 text-[10px] text-muted-foreground">
-              <span className="flex items-center gap-1.5">
-                <span className="size-1.5 rounded-full bg-sage" />
-                Entradas
-              </span>
-              <span className="flex items-center gap-1.5">
-                <span className="size-1.5 rounded-full bg-primary" />
-                Despesas
-              </span>
-            </div>
-            <RevenueChart data={chartData} />
-            <div className="panel-footer">
-              <span>Um olhar para os seus resultados</span>
-              <Button
-                variant="link"
-                className="h-auto p-0 text-[11px]"
-                onClick={() => navigate({ to: "/financeiro" })}
-              >
-                Ir para financeiro
-                <ArrowRight className="size-3.5" />
-              </Button>
-            </div>
-          </Panel>
+          {!isProfessional && (
+            <Panel
+              title="Faturamento"
+              subtitle="Acompanhe o movimento do seu salão."
+              action={
+                <select
+                  className="form-select h-8 text-[10px]"
+                  aria-label="Período do gráfico"
+                  value={period}
+                  onChange={(e) => setPeriod(e.target.value)}
+                >
+                  <option value="week">Últimos 7 dias</option>
+                  <option value="fortnight">Últimos 14 dias</option>
+                </select>
+              }
+            >
+              <div className="mb-2 flex gap-5 px-6 text-[10px] text-muted-foreground">
+                <span className="flex items-center gap-1.5">
+                  <span className="size-1.5 rounded-full bg-sage" />
+                  Entradas
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="size-1.5 rounded-full bg-primary" />
+                  Despesas
+                </span>
+              </div>
+              <RevenueChart data={chartData} />
+              <div className="panel-footer">
+                <span>Um olhar para os seus resultados</span>
+                <Button
+                  variant="link"
+                  className="h-auto p-0 text-[11px]"
+                  onClick={() => navigate({ to: "/financeiro" })}
+                >
+                  Ir para financeiro
+                  <ArrowRight className="size-3.5" />
+                </Button>
+              </div>
+            </Panel>
+            )}
           <Panel
             title="Serviços mais procurados"
             subtitle="Os favoritos das suas clientes."
@@ -209,7 +229,7 @@ export function OverviewPage() {
           </Panel>
         </div>
         <div className="dashboard-secondary">
-          <MiniCalendar today={today} selected={selectedDay} onSelect={setSelected} />
+          <MiniCalendar today={today} selected={selectedDay} onSelect={setSelected} appointments={overviewData.appointments} />
           <Panel title="Um novo começo" subtitle="Pequenas ações, uma rotina mais leve.">
             <div className="px-3 pb-4">
               <Button
@@ -223,28 +243,32 @@ export function OverviewPage() {
                 Novo agendamento
                 <ChevronRight />
               </Button>
-              <Button
-                variant="ghost"
-                className="quick-action"
-                onClick={() => openEditor({ kind: "client" })}
-              >
-                <span className="stat-icon color-sage">
-                  <UserPlus />
-                </span>
-                Nova cliente
-                <ChevronRight />
-              </Button>
-              <Button
-                variant="ghost"
-                className="quick-action"
-                onClick={() => openEditor({ kind: "transaction" })}
-              >
-                <span className="stat-icon color-gold">
-                  <CircleDollarSign />
-                </span>
-                Novo lançamento
-                <ChevronRight />
-              </Button>
+              {!isProfessional && can("clients") && (
+                <Button
+                  variant="ghost"
+                  className="quick-action"
+                  onClick={() => openEditor({ kind: "client" })}
+                >
+                  <span className="stat-icon color-sage">
+                    <UserPlus />
+                  </span>
+                  Nova cliente
+                  <ChevronRight />
+                </Button>
+              )}
+              {!isProfessional && can("finance") && (
+                <Button
+                  variant="ghost"
+                  className="quick-action"
+                  onClick={() => openEditor({ kind: "transaction" })}
+                >
+                  <span className="stat-icon color-gold">
+                    <CircleDollarSign />
+                  </span>
+                  Novo lançamento
+                  <ChevronRight />
+                </Button>
+              )}
             </div>
           </Panel>
           <div className="day-summary">
@@ -273,12 +297,13 @@ function MiniCalendar({
   today,
   selected,
   onSelect,
+  appointments,
 }: {
   today: string;
   selected: string;
   onSelect: (day: string) => void;
+  appointments: import("@/features/charm/types").Appointment[];
 }) {
-  const { data } = useCharm();
   const [month, setMonth] = useState<string | null>(null);
   const current = parseDay(month ?? today);
   const first = new Date(current.getFullYear(), current.getMonth(), 1);
@@ -323,7 +348,7 @@ function MiniCalendar({
           ))}
           {Array.from({ length: last.getDate() }, (_, i) => {
             const day = localDay(new Date(current.getFullYear(), current.getMonth(), i + 1));
-            const hasEvents = data.appointments.some(
+            const hasEvents = appointments.some(
               (a) => a.date === day && a.status !== "cancelado",
             );
             return (
