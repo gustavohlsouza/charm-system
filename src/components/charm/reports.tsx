@@ -21,6 +21,7 @@ import {
   appointmentServiceIds,
   appointmentCommission,
   appointmentCommissionBreakdown,
+  professionalCommissionRate,
   commissionLedger,
   serviceProductUsage,
   clientFollowupHref,
@@ -164,8 +165,8 @@ export function ReportsPage() {
     const rates = [
       ...new Set(
         completedForProfessional.flatMap((appointment) =>
-          appointmentServiceIds(appointment).map(
-            (serviceId) => professional.commissionByService?.[serviceId] ?? professional.commission,
+          appointmentServiceIds(appointment).map((serviceId) =>
+            professionalCommissionRate(professional, serviceId),
           ),
         ),
       ),
