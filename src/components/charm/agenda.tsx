@@ -19,6 +19,7 @@ import {
   statusLabels,
   appointmentServiceNames,
   appointmentReminderHref,
+  waitingListContactHref,
 } from "@/features/charm/logic";
 import { PageHeading, Panel, AppointmentTable, Avatar } from "./shared";
 import type { Appointment } from "@/features/charm/types";
@@ -220,7 +221,7 @@ export function AgendaPage({ initialDate }: { initialDate?: string }) {
                         "Equipe"}
                     </span>
                   </div>
-                    <span className={`status status-${item.status}`}>
+                  <span className={`status status-${item.status}`}>
                     {statusLabels[item.status]}
                   </span>
                   <div className="reminder-actions">
@@ -238,7 +239,14 @@ export function AgendaPage({ initialDate }: { initialDate?: string }) {
                         <Check /> Confirmar
                       </Button>
                     )}
-                    {link && <a className="reminder-whatsapp reminder-call" href={`tel:${client?.phone.replace(/\D/g, "")}`}>Ligar</a>}
+                    {link && (
+                      <a
+                        className="reminder-whatsapp reminder-call"
+                        href={`tel:+55${client?.phone.replace(/\D/g, "").replace(/^55/, "")}`}
+                      >
+                        Ligar
+                      </a>
+                    )}
                   </div>
                 </div>
               );
@@ -356,7 +364,12 @@ export function AgendaPage({ initialDate }: { initialDate?: string }) {
                   {client?.phone && (
                     <a
                       className="reminder-whatsapp"
-                      href={appointmentReminderHref(client.phone, client.name, data.salon.name, item.preferredDate, "")}
+                      href={waitingListContactHref(
+                        client.phone,
+                        client.name,
+                        data.salon.name,
+                        service?.name ?? "serviço",
+                      )}
                       target="_blank"
                       rel="noreferrer"
                     >
@@ -677,4 +690,3 @@ function AppointmentBlock({
     </Button>
   );
 }
-
