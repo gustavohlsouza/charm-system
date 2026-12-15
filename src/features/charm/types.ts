@@ -20,7 +20,15 @@ export interface Professional {
   color: Color;
   commission: number;
   commissionByService?: Record<string, number>;
-  availability?: { days: number[]; start: string; end: string; blockedDates: string[] };
+  availability?: {
+    days: number[];
+    start: string;
+    end: string;
+    breakStart?: string;
+    breakEnd?: string;
+    blockedDates: string[];
+    dateOverrides?: { date: string; start: string; end: string }[];
+  };
   active: boolean;
 }
 export interface Service {
@@ -97,6 +105,18 @@ export interface Transaction {
   date: string;
   payment: string;
   appointmentId?: string;
+  professionalId?: string;
+  commissionPeriodStart?: string;
+  commissionPeriodEnd?: string;
+}
+export interface CommissionPayment {
+  id: string;
+  professionalId: string;
+  amount: number;
+  date: string;
+  periodStart: string;
+  periodEnd: string;
+  note: string;
 }
 export interface Product {
   id: string;
@@ -157,6 +177,7 @@ export interface CharmData {
   cashSessions: CashSession[];
   suppliers: Supplier[];
   purchases: ProductPurchase[];
+  commissionPayments: CommissionPayment[];
   waitingList: WaitingClient[];
   salon: Salon;
 }
