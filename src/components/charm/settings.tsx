@@ -7,7 +7,7 @@ import { useCharm } from "@/features/charm/store";
 import { PageHeading, Field } from "./shared";
 import { parseCharmData } from "@/features/charm/storage";
 export function SettingsPage() {
-  const { data, today, update, confirm, reset, ready } = useCharm();
+  const { data, today, update, confirm, clearWorkspace, ready } = useCharm();
   const downloadBackup = () => {
     const contents = JSON.stringify(
       { application: "Charm", version: 1, exportedAt: new Date().toISOString(), data },
@@ -107,12 +107,11 @@ export function SettingsPage() {
           <span className="stat-icon color-sage">
             <ShieldCheck />
           </span>
-          <h2 className="text-base font-medium">Seus dados, neste navegador</h2>
+          <h2 className="text-base font-medium">Dados do salão</h2>
         </div>
         <p className="max-w-lg text-xs leading-7 text-muted-foreground">
-          Esta versão utiliza dados fictícios. Suas alterações ficam salvas somente neste navegador,
-          neste dispositivo. Limpar o armazenamento do navegador remove essas informações. Não há
-          login nem compartilhamento de dados entre dispositivos.
+          Clientes, agenda, equipe, estoque e financeiro são sincronizados com o Supabase. O login e
+          as permissões da equipe são mantidos separadamente dos cadastros do salão.
         </p>
       </section>
       <section className="settings-section">
@@ -180,25 +179,26 @@ export function SettingsPage() {
         </p>
       </section>
       <section className="settings-section">
-        <h2 className="text-base font-medium">Recomeçar a demonstração</h2>
+        <h2 className="text-base font-medium">Limpar dados do salão</h2>
         <p className="mb-5 mt-2 text-xs leading-relaxed text-muted-foreground">
-          Restaure os cadastros e agendamentos de exemplo. Suas alterações locais serão apagadas.
+          Apague clientes, agendamentos, equipe, serviços, estoque, caixa e lançamentos para começar
+          do zero. Seu login e acesso de gerência serão mantidos.
         </p>
         <Button
           variant="outline"
           onClick={() =>
             confirm({
-              title: "Restaurar dados de demonstração?",
+              title: "Apagar todos os dados do salão?",
               description:
-                "Todos os seus cadastros, agendamentos, lançamentos e configurações locais serão substituídos pelos exemplos originais. Esta ação não pode ser desfeita.",
-              action: "Restaurar demonstração",
+                "Clientes, agendamentos, equipe, serviços, estoque, caixa, fornecedores, lançamentos e dados do salão serão removidos. Seu login e acesso de gerência serão preservados. Esta ação não pode ser desfeita; baixe um backup se quiser guardar uma cópia.",
+              action: "Apagar dados do salão",
               destructive: true,
-              onConfirm: reset,
+              onConfirm: clearWorkspace,
             })
           }
         >
           <RotateCcw />
-          Restaurar dados de demonstração
+          Limpar tudo e começar do zero
         </Button>
       </section>
     </>
