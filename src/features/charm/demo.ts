@@ -1,10 +1,11 @@
 import type { CharmData, Appointment } from "./types";
 import { localDay, parseDay } from "./logic";
+import { defaultSalonServices } from "./service-catalog";
 export function createEmptyWorkspace(): CharmData {
   return {
     clients: [],
     professionals: [],
-    services: [],
+    services: defaultSalonServices.map((service) => ({ ...service })),
     appointments: [],
     transactions: [],
     products: [],
