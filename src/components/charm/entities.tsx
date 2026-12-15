@@ -44,9 +44,14 @@ export function ClientsPage() {
   const history = data.appointments
     .filter((a) => a.clientId === profile)
     .sort((a, b) => `${b.date}${b.time}`.localeCompare(`${a.date}${a.time}`));
-  const spent = history
-    .filter((a) => a.status === "concluido")
-    .reduce((sum, a) => sum + a.price, 0);
+  const historyDays = [...new Set(history.map((appointment) => appointment.date))].map((date) => ({
+    date,
+    appointments: history.filter((appointment) => appointment.date === date),
+  }));
+  const completedHistory = history.filter((appointment) => appointment.status === "concluido");
+  const visitDayCount = new Set(completedHistory.map((appointment) => appointment.date)).size;
+  const lastVisit = completedHistory[0]?.date;
+  const spent = completedHistory.reduce((sum, appointment) => sum + appointment.price, 0);
   return (
     <>
       <PageHeading
@@ -215,40 +220,62 @@ export function ClientsPage() {
                 </Button>
               </div>
               {history.length ? (
-                <div className="table-wrap">
-                  <table className="data-table">
-                    <thead>
-                      <tr>
-                        <th>Data</th>
-                        <th>Serviço</th>
-                        <th>Situação</th>
-                        <th>Valor</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {history.map((a) => (
-                        <tr key={a.id}>
-                          <td>
-                            {dateLabel(a.date)}
-                            <p className="mt-1 text-[10px] text-muted-foreground">
-                              {a.time} ·{" "}
-                              {
-                                data.professionals
-                                  .find((p) => p.id === a.professionalId)
-                                  ?.name.split(" ")[0]
-                              }
-                            </p>
-                          </td>
-                          <td>{appointmentServiceNames(a, data.services)}</td>
-                          <td>
-                            <StatusBadge status={a.status} />
-                          </td>
-                          <td>{money(a.price)}</td>
+                <>
+                  <div className="grid gap-3 sm:grid-cols-3">
+                    <div className="rounded-xl border bg-card p-3">
+                      <span className="text-xs text-muted-foreground">Dias com visita</span>
+                      <strong className="mt-1 block text-lg">{visitDayCount}</strong>
+                    </div>
+                    <div className="rounded-xl border bg-card p-3">
+                      <span className="text-xs text-muted-foreground">Última visita</span>
+                      <strong className="mt-1 block text-lg">{lastVisit ? dateLabel(lastVisit) : "—"}</strong>
+                    </div>
+                    <div className="rounded-xl border bg-card p-3">
+                      <span className="text-xs text-muted-foreground">Total gasto em serviços concluídos</span>
+                      <strong className="mt-1 block text-lg">{money(spent)}</strong>
+                    </div>
+                  </div>
+                  <div className="table-wrap">
+                    <table className="data-table">
+                      <thead>
+                        <tr>
+                          <th>Dia</th>
+                          <th>Atendimentos, serviços e profissionais</th>
+                          <th>Situação</th>
+                          <th>Gasto concluído no dia</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                      </thead>
+                      <tbody>
+                        {historyDays.map(({ date, appointments }) => {
+                          const completed = appointments.filter((appointment) => appointment.status === "concluido");
+                          const dayTotal = completed.reduce((sum, appointment) => sum + appointment.price, 0);
+                          return (
+                            <tr key={date}>
+                              <td className="align-top font-medium">{dateLabel(date)}</td>
+                              <td>
+                                <div className="space-y-2">
+                                  {appointments.map((appointment) => (
+                                    <div key={appointment.id} className="border-b border-border/60 pb-2 last:border-0 last:pb-0">
+                                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                                        <span className="font-medium">{appointment.time}</span>
+                                        <span>{appointmentServiceNames(appointment, data.services)}</span>
+                                        <span className="text-muted-foreground">· {data.professionals.find((person) => person.id === appointment.professionalId)?.name ?? "Profissional"}</span>
+                                        <span className="ml-auto">{money(appointment.price)}</span>
+                                      </div>
+                                      <div className="mt-1"><StatusBadge status={appointment.status} /></div>
+                                    </div>
+                                  ))}
+                                </div>
+                              </td>
+                              <td>{completed.length ? `${completed.length} concluídos` : "Sem conclusão"}</td>
+                              <td className="font-medium">{money(dayTotal)}</td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
               ) : (
                 <EmptyState
                   title="Uma nova história"
