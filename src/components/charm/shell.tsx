@@ -20,6 +20,8 @@ import {
   ArrowUpRight,
   Search,
   ClipboardCheck,
+  UserCog,
+  LogOut,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -30,22 +32,25 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { useCharm } from "@/features/charm/store";
+import { useAuth } from "@/features/charm/auth-context";
 import { appointmentServiceNames, dateLabel, normalized } from "@/features/charm/logic";
 import { EntityEditor, ConfirmationDialog } from "./editor";
 const navItems = [
-  { label: "Visão geral", to: "/", icon: LayoutDashboard },
-  { label: "Agenda", to: "/agenda", icon: CalendarDays },
-  { label: "Clientes", to: "/clientes", icon: Users },
-  { label: "Equipe", to: "/equipe", icon: Flower2 },
-  { label: "Serviços", to: "/servicos", icon: Scissors },
-  { label: "Estoque", to: "/estoque", icon: Package },
-  { label: "Financeiro", to: "/financeiro", icon: Wallet },
-  { label: "Relatórios", to: "/relatorios", icon: ChartNoAxesCombined },
-  { label: "Conferência", to: "/conferencia", icon: ClipboardCheck },
-  { label: "Configurações", to: "/configuracoes", icon: Settings },
+  { label: "Visão geral", to: "/", icon: LayoutDashboard, permission: "dashboard" },
+  { label: "Agenda", to: "/agenda", icon: CalendarDays, permission: "agenda" },
+  { label: "Clientes", to: "/clientes", icon: Users, permission: "clients" },
+  { label: "Equipe", to: "/equipe", icon: Flower2, permission: "team" },
+  { label: "Serviços", to: "/servicos", icon: Scissors, permission: "services" },
+  { label: "Estoque", to: "/estoque", icon: Package, permission: "inventory" },
+  { label: "Financeiro", to: "/financeiro", icon: Wallet, permission: "finance" },
+  { label: "Relatórios", to: "/relatorios", icon: ChartNoAxesCombined, permission: "reports" },
+  { label: "Conferência", to: "/conferencia", icon: ClipboardCheck, permission: "settings" },
+  { label: "Configurações", to: "/configuracoes", icon: Settings, permission: "settings" },
+  { label: "Usuários e acessos", to: "/usuarios", icon: UserCog, permission: "access" },
 ] as const;
 export function AppShell({ children }: { children: ReactNode }) {
-  const { data, today } = useCharm();
+  const { data, today, can, syncStatus } = useCharm();
+  const { session, currentMembership, signOut } = useAuth();
   const { openEditor } = useCharm();
   const navigate = useNavigate();
   const [collapsed, setCollapsed] = useState(false);
@@ -66,11 +71,12 @@ export function AppShell({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("keydown", onShortcut);
   }, []);
   const pathname = useRouterState({ select: (state) => state.location.pathname });
-  const active = navItems.find((item) => item.to === pathname);
+  const visibleNav = navItems.filter((item) => can(item.permission));
+  const active = visibleNav.find((item) => item.to === pathname);
   const q = normalized(searchQuery.trim());
   const searchResults = q
     ? [
-        ...data.clients
+        ...(can("clients") ? data.clients : [])
           .filter((item) => normalized(`${item.name} ${item.phone} ${item.email}`).includes(q))
           .slice(0, 3)
           .map((item) => ({
@@ -79,7 +85,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             detail: `Cliente · ${item.phone}`,
             action: () => openEditor({ kind: "client", id: item.id }),
           })),
-        ...data.appointments
+        ...(can("agenda") ? data.appointments : [])
           .filter((item) => {
             const client = data.clients.find((c) => c.id === item.clientId);
             return normalized(
@@ -93,7 +99,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             detail: `Agenda · ${dateLabel(item.date)} às ${item.time}`,
             action: () => openEditor({ kind: "appointment", id: item.id }),
           })),
-        ...data.services
+        ...(can("services") ? data.services : [])
           .filter((item) => normalized(item.name).includes(q))
           .slice(0, 2)
           .map((item) => ({
@@ -102,7 +108,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             detail: "Serviço",
             action: () => openEditor({ kind: "service", id: item.id }),
           })),
-        ...data.professionals
+        ...(can("team") ? data.professionals : [])
           .filter((item) => normalized(`${item.name} ${item.specialty}`).includes(q))
           .slice(0, 2)
           .map((item) => ({
@@ -111,7 +117,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             detail: `Equipe · ${item.specialty}`,
             action: () => openEditor({ kind: "professional", id: item.id }),
           })),
-        ...data.products
+        ...(can("inventory") ? data.products : [])
           .filter((item) => normalized(`${item.name} ${item.category}`).includes(q))
           .slice(0, 2)
           .map((item) => ({
@@ -159,7 +165,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </Button>
         </div>
         <nav>
-          {navItems.map((item) => (
+          {visibleNav.map((item) => (
             <Link
               key={item.to}
               to={item.to}
@@ -192,7 +198,13 @@ export function AppShell({ children }: { children: ReactNode }) {
             {!collapsed && (
               <div>
                 <p className="text-xs font-medium">Salão {data.salon.name}</p>
-                <p className="mt-1 text-[10px] text-muted-foreground">Ambiente de demonstração</p>
+                <p className="mt-1 text-[10px] text-muted-foreground">
+                  {currentMembership?.role === "manager"
+                    ? "Gerência"
+                    : currentMembership?.role === "supervisor"
+                      ? "Supervisão"
+                      : "Profissional"}
+                </p>
               </div>
             )}
           </div>
@@ -282,15 +294,34 @@ export function AppShell({ children }: { children: ReactNode }) {
             >
               <CircleHelp className="size-4 text-muted-foreground" />
             </Button>
+            <span
+              className={`sync-indicator sync-${syncStatus}`}
+              title={
+                syncStatus === "synced"
+                  ? "Sincronizado com o Supabase"
+                  : syncStatus === "syncing"
+                    ? "Sincronizando"
+                    : "Falha de sincronização"
+              }
+              aria-label={
+                syncStatus === "synced"
+                  ? "Sincronizado"
+                  : syncStatus === "syncing"
+                    ? "Sincronizando"
+                    : "Falha de sincronização"
+              }
+            />
+            <span className="topbar-user-email">{session?.user.email}</span>
             <div className="h-7 border-l border-border" />
-            <Link
-              to="/configuracoes"
-              className="avatar color-terracotta"
-              title="Configurações do salão"
-              aria-label="Configurações do salão"
+            <Button
+              variant="ghost"
+              size="icon"
+              title="Sair da conta"
+              aria-label="Sair da conta"
+              onClick={() => void signOut()}
             >
-              {data.salon.name.slice(0, 1)}
-            </Link>
+              <LogOut className="size-4" />
+            </Button>
           </div>
         </header>
         <main className="page-content">
@@ -298,7 +329,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <footer className="bottom-note">
             <span>Feito para cuidar de cada detalhe.</span>
             <span>
-              Charm <span className="mx-1">·</span> Dados de demonstração
+              Charm <span className="mx-1">·</span> Dados sincronizados com segurança
             </span>
           </footer>
         </main>
@@ -312,9 +343,9 @@ export function AppShell({ children }: { children: ReactNode }) {
               Seu salão, com mais cuidado.
             </DialogTitle>
             <DialogDescription className="pt-3 leading-relaxed">
-              Esta é uma versão de demonstração do Charm. Os dados fictícios e suas alterações ficam
-              salvos somente neste navegador. Não há pagamentos ou envio de mensagens. Limpar os
-              dados do navegador remove as informações salvas.
+              O Charm usa acesso por e-mail com permissões por área. Os dados do salão sincronizam
+              com o Supabase; mantenha seu acesso protegido e saia da conta ao usar um dispositivo
+              compartilhado.
             </DialogDescription>
           </DialogHeader>
           <Button asChild variant="outline" onClick={() => setHelp(false)}>
