@@ -92,7 +92,15 @@ function EditorForm({ editor }: { editor: EditorState }) {
   const [blockedDates, setBlockedDates] = useState<string[]>(
     professional?.availability?.blockedDates ?? [],
   );
-  const [newBlockedDate, setNewBlockedDate] = useState("");
+  const [newBlockedRange, setNewBlockedRange] = useState({ start: "", end: "" });
+  const [dateOverrides, setDateOverrides] = useState<
+    { date: string; start: string; end: string }[]
+  >(professional?.availability?.dateOverrides ?? []);
+  const [newDateOverride, setNewDateOverride] = useState({
+    date: "",
+    start: "09:00",
+    end: "18:00",
+  });
   const [printing, setPrinting] = useState(false);
   const [conflict, setConflict] = useState<{ appointment: Appointment; clientName: string } | null>(
     null,
@@ -362,6 +370,26 @@ function EditorForm({ editor }: { editor: EditorState }) {
         setError("O fim do expediente deve ser depois do início.");
         return;
       }
+      const breakStart = text("breakStart");
+      const breakEnd = text("breakEnd");
+      if (Boolean(breakStart) !== Boolean(breakEnd)) {
+        setError("Informe o início e o fim da pausa, ou deixe os dois campos vazios.");
+        return;
+      }
+      if (
+        breakStart &&
+        breakEnd &&
+        (minutes(breakEnd) <= minutes(breakStart) ||
+          minutes(breakStart) < minutes(text("workStart")) ||
+          minutes(breakEnd) > minutes(text("workEnd")))
+      ) {
+        setError("A pausa precisa ficar dentro do expediente e ter duração positiva.");
+        return;
+      }
+      if (dateOverrides.some((item) => minutes(item.end) <= minutes(item.start))) {
+        setError("Cada horário excepcional precisa terminar depois do início.");
+        return;
+      }
       const next: Professional = {
         id,
         name: text("name"),
@@ -380,7 +408,10 @@ function EditorForm({ editor }: { editor: EditorState }) {
           days: [0, 1, 2, 3, 4, 5, 6].filter((day) => form.get(`workday-${day}`) === "on"),
           start: text("workStart") || "09:00",
           end: text("workEnd") || "18:00",
+          ...(breakStart ? { breakStart } : {}),
+          ...(breakEnd ? { breakEnd } : {}),
           blockedDates,
+          dateOverrides,
         },
       };
       success = update(
@@ -1236,27 +1267,155 @@ function EditorForm({ editor }: { editor: EditorState }) {
                     />
                   </Field>
                 </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <Field label="Início da pausa">
+                    <Input
+                      name="breakStart"
+                      type="time"
+                      defaultValue={professional?.availability?.breakStart ?? ""}
+                    />
+                  </Field>
+                  <Field label="Fim da pausa">
+                    <Input
+                      name="breakEnd"
+                      type="time"
+                      defaultValue={professional?.availability?.breakEnd ?? ""}
+                    />
+                  </Field>
+                </div>
+                <Field label="Horários excepcionais" full>
+                  <p className="text-xs text-muted-foreground">
+                    Use para abrir a agenda em um dia normalmente livre ou alterar o expediente em
+                    uma data específica.
+                  </p>
+                  <div className="grid gap-2 sm:grid-cols-[1fr_120px_120px_auto]">
+                    <Input
+                      type="date"
+                      aria-label="Data do horário excepcional"
+                      value={newDateOverride.date}
+                      onChange={(event) =>
+                        setNewDateOverride((current) => ({ ...current, date: event.target.value }))
+                      }
+                    />
+                    <Input
+                      type="time"
+                      aria-label="Início do horário excepcional"
+                      value={newDateOverride.start}
+                      onChange={(event) =>
+                        setNewDateOverride((current) => ({ ...current, start: event.target.value }))
+                      }
+                    />
+                    <Input
+                      type="time"
+                      aria-label="Fim do horário excepcional"
+                      value={newDateOverride.end}
+                      onChange={(event) =>
+                        setNewDateOverride((current) => ({ ...current, end: event.target.value }))
+                      }
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={
+                        !newDateOverride.date ||
+                        minutes(newDateOverride.end) <= minutes(newDateOverride.start) ||
+                        dateOverrides.some((item) => item.date === newDateOverride.date)
+                      }
+                      onClick={() => {
+                        if (!newDateOverride.date) return;
+                        setDateOverrides((current) =>
+                          [...current, newDateOverride].sort((a, b) =>
+                            a.date.localeCompare(b.date),
+                          ),
+                        );
+                        setBlockedDates((current) =>
+                          current.filter((item) => item !== newDateOverride.date),
+                        );
+                        setNewDateOverride({ date: "", start: "09:00", end: "18:00" });
+                      }}
+                    >
+                      <Plus /> Adicionar
+                    </Button>
+                  </div>
+                  {dateOverrides.length > 0 && (
+                    <ul
+                      className="blocked-date-list"
+                      aria-label="Horários excepcionais cadastrados"
+                    >
+                      {dateOverrides.map((item) => (
+                        <li key={item.date}>
+                          <span>
+                            {item.date} · {item.start}–{item.end}
+                          </span>
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            aria-label={`Remover horário excepcional de ${item.date}`}
+                            onClick={() =>
+                              setDateOverrides((current) =>
+                                current.filter((entry) => entry.date !== item.date),
+                              )
+                            }
+                          >
+                            <X />
+                          </Button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </Field>
                 <Field label="Folgas e dias bloqueados">
                   <input type="hidden" name="blockedDates" value={blockedDates.join(",")} />
                   <div className="flex flex-wrap gap-2">
                     <Input
                       type="date"
-                      aria-label="Selecionar dia de folga"
-                      value={newBlockedDate}
-                      onChange={(event) => setNewBlockedDate(event.target.value)}
-                      className="min-w-[170px] flex-1"
+                      aria-label="Início do período de folga"
+                      value={newBlockedRange.start}
+                      onChange={(event) =>
+                        setNewBlockedRange((range) => ({ ...range, start: event.target.value }))
+                      }
+                      className="min-w-[140px] flex-1"
+                    />
+                    <Input
+                      type="date"
+                      aria-label="Fim do período de folga"
+                      value={newBlockedRange.end}
+                      min={newBlockedRange.start || undefined}
+                      onChange={(event) =>
+                        setNewBlockedRange((range) => ({ ...range, end: event.target.value }))
+                      }
+                      className="min-w-[140px] flex-1"
                     />
                     <Button
                       type="button"
                       variant="outline"
-                      disabled={!newBlockedDate || blockedDates.includes(newBlockedDate)}
+                      disabled={
+                        !newBlockedRange.start ||
+                        !newBlockedRange.end ||
+                        newBlockedRange.start > newBlockedRange.end
+                      }
                       onClick={() => {
-                        if (!newBlockedDate || blockedDates.includes(newBlockedDate)) return;
-                        setBlockedDates((current) => [...current, newBlockedDate].sort());
-                        setNewBlockedDate("");
+                        if (
+                          !newBlockedRange.start ||
+                          !newBlockedRange.end ||
+                          newBlockedRange.start > newBlockedRange.end
+                        )
+                          return;
+                        const dates: string[] = [];
+                        const cursor = new Date(`${newBlockedRange.start}T12:00:00`);
+                        const last = new Date(`${newBlockedRange.end}T12:00:00`);
+                        while (cursor <= last) {
+                          dates.push(
+                            `${cursor.getFullYear()}-${String(cursor.getMonth() + 1).padStart(2, "0")}-${String(cursor.getDate()).padStart(2, "0")}`,
+                          );
+                          cursor.setDate(cursor.getDate() + 1);
+                        }
+                        setBlockedDates((current) => [...new Set([...current, ...dates])].sort());
+                        setNewBlockedRange({ start: "", end: "" });
                       }}
                     >
-                      <Plus /> Adicionar folga
+                      <Plus /> Bloquear período
                     </Button>
                   </div>
                   {blockedDates.length ? (
