@@ -23,6 +23,7 @@ export interface SalonMembership {
   salon_name: string;
   role: "manager" | "supervisor" | "professional";
   permissions: Record<string, boolean>;
+  professional_id: string | null;
 }
 
 const authStorageKey = "charm-supabase-session-v1";
