@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { toast } from "sonner";
 import { useAuth } from "./auth-context";
 import { createEmptyWorkspace } from "./demo";
-import { nailServiceAdditions, SERVICE_CATALOG_VERSION } from "./service-catalog";
+import { nailServiceAdditions, otherSystemServiceAdditions, SERVICE_CATALOG_VERSION } from "./service-catalog";
 import {
   completeAppointment,
   conflictingAppointment,
@@ -47,7 +47,7 @@ const CharmContext = createContext<CharmContextValue | null>(null);
 function migrateDefaultServiceCatalog(data: CharmData, actor: string): CharmData {
   if ((data.salon.serviceCatalogVersion ?? 0) >= SERVICE_CATALOG_VERSION) return data;
   const existingIds = new Set(data.services.map((service) => service.id));
-  const additions = nailServiceAdditions.filter((service) => !existingIds.has(service.id));
+  const additions = [...nailServiceAdditions, ...otherSystemServiceAdditions].filter((service) => !existingIds.has(service.id));
   return {
     ...data,
     services: [...data.services, ...additions],
