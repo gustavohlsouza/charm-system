@@ -35,7 +35,7 @@ function sameClient(left: ImportedClient, right: Pick<Client, "name" | "phone">)
   return sameName && (!leftPhone || !rightPhone || leftPhone === rightPhone);
 }
 function parseLegacyClientList(source: string): ImportPreview {
-  const records = source.split(/\r?\n(?:[\t ]*\r?\n)+/).map((record) => record.trim()).filter(Boolean);
+  const records = source.replace(/^\uFEFF/, "").split(/\r?\n(?:[\t ]*\r?\n)+/).map((record) => record.trim()).filter(Boolean);
   const clients: ImportedClient[] = [];
   let duplicates = 0;
   let invalid = 0;
