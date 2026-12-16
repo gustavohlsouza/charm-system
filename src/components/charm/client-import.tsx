@@ -35,7 +35,35 @@ function sameClient(left: ImportedClient, right: Pick<Client, "name" | "phone">)
   return sameName && (!leftPhone || !rightPhone || leftPhone === rightPhone);
 }
 function parseLegacyClientList(source: string): ImportPreview {
-  const records = source.replace(/^\uFEFF/, "").split(/\r?\n(?:[\t ]*\r?\n)+/).map((record) => record.trim()).filter(Boolean);
+  const cleanSource = source.replace(/^\uFEFF/, "");
+  const lines = cleanSource.split(/\r?\n/);
+  const hasTabularRows = lines.some((line) => line.trim() && line.includes("\t"));
+  const records: string[] = [];
+  if (hasTabularRows) {
+    let current: string[] = [];
+    const finish = () => {
+      if (current.length) records.push(current.join("\n"));
+      current = [];
+    };
+    for (const line of lines) {
+      if (!line.trim()) {
+        finish();
+      } else if (line.includes("\t")) {
+        finish();
+        current = [line];
+      } else if (current.length) {
+        current.push(line);
+      }
+    }
+    finish();
+  } else {
+    records.push(
+      ...cleanSource
+        .split(/\r?\n(?:[\t ]*\r?\n)+/)
+        .map((record) => record.trim())
+        .filter(Boolean),
+    );
+  }
   const clients: ImportedClient[] = [];
   let duplicates = 0;
   let invalid = 0;
