@@ -117,6 +117,34 @@ function findClientDayAppointments(appointments: Appointment[], selected: Appoin
     .sort((a, b) => a.time.localeCompare(b.time));
   return result;
 }
+function ClientProfileNotice({ client, onEdit }: { client?: Client; onEdit: () => void }) {
+  if (!client) return null;
+  const missing: string[] = [];
+  if (client.name.trim().split(/\\s+/).filter(Boolean).length < 2) missing.push("sobrenome");
+  if ((client.phone ?? "").replace(/\\D/g, "").length < 10) missing.push("telefone");
+  if (!missing.length) return null;
+
+  return (
+    <section
+      role="status"
+      className="mx-4 my-3 flex flex-col gap-3 rounded-lg border border-amber-300/70 bg-amber-50 px-4 py-3 text-amber-950 sm:flex-row sm:items-center sm:justify-between"
+    >
+      <div className="flex min-w-0 gap-3">
+        <Info className="mt-0.5 size-4 shrink-0 text-amber-700" />
+        <div className="min-w-0">
+          <p className="text-sm font-semibold">Complete o cadastro da cliente</p>
+          <p className="mt-0.5 text-xs leading-relaxed">
+            Falta informar {missing.join(" e ")}. O telefone é necessário; e-mail e aniversário são opcionais.
+          </p>
+        </div>
+      </div>
+      <Button type="button" size="sm" variant="outline" className="shrink-0 border-amber-300 bg-white" onClick={onEdit}>
+        Atualizar cliente
+      </Button>
+    </section>
+  );
+}
+
 function GroupCommandForm({ appointments }: { appointments: Appointment[] }) {
   const { data, can, update, closeEditor, confirm, openEditor } = useCharm();
   const { currentMembership } = useAuth();
@@ -292,6 +320,12 @@ function GroupCommandForm({ appointments }: { appointments: Appointment[] }) {
           {appointments.length} atendimentos no dia · {appointments.map((item) => item.time).join(", ")}
         </DialogDescription>
       </DialogHeader>
+      {client && (
+        <ClientProfileNotice
+          client={client}
+          onEdit={() => openEditor({ kind: "client", id: client.id })}
+        />
+      )}
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList>
           <TabsTrigger value="items">Itens</TabsTrigger>
@@ -467,7 +501,7 @@ function GroupCommandForm({ appointments }: { appointments: Appointment[] }) {
   );
 }
 function EditorForm({ editor }: { editor: EditorState }) {
-  const { data, today, update, closeEditor, saveAppointment, changeStatus, confirm } = useCharm();
+  const { data, today, update, closeEditor, saveAppointment, changeStatus, confirm, openEditor } = useCharm();
   const appointment = data.appointments.find((a) => a.id === editor.id);
   const client = data.clients.find((c) => c.id === editor.id);
   const professional = data.professionals.find((p) => p.id === editor.id);
@@ -527,6 +561,7 @@ function EditorForm({ editor }: { editor: EditorState }) {
     appointment?.professionalId ?? editor.professionalId ?? "",
   );
   const [selectedClientId, setSelectedClientId] = useState(initialClientId);
+  const selectedAppointmentClient = data.clients.find((item) => item.id === selectedClientId);
   const [clientName, setClientName] = useState(
     data.clients.find((item) => item.id === initialClientId)?.name ?? "",
   );
@@ -912,6 +947,14 @@ function EditorForm({ editor }: { editor: EditorState }) {
           </DialogTitle>
           <DialogDescription>Cada detalhe faz parte de um bom atendimento.</DialogDescription>
         </DialogHeader>
+      )}
+      {editor.kind === "appointment" && (
+        <ClientProfileNotice
+          client={selectedAppointmentClient}
+          onEdit={() => {
+            if (selectedAppointmentClient) openEditor({ kind: "client", id: selectedAppointmentClient.id });
+          }}
+        />
       )}
       <form
         onSubmit={submit}
