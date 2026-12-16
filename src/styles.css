@@ -3242,8 +3242,10 @@ button {
   font-size: 26px;
   font-weight: 650;
 }
-.auth-brand svg {
-  width: 25px;
+.auth-brand svg,
+.auth-brand img {
+  width: 30px;
+  height: 30px;
 }
 .auth-icon {
   display: grid;

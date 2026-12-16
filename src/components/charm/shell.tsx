@@ -16,7 +16,6 @@ import {
   ChevronRight,
   Flower2,
   CircleHelp,
-  Sprout,
   ArrowUpRight,
   Search,
   ClipboardCheck,
@@ -144,7 +143,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         aria-label="Navegação principal"
       >
         <Link to="/" className="brand" onClick={() => setMobileOpen(false)}>
-          <Sprout className="size-7 shrink-0" />
+          <img src="/brand-tile.png" alt="" className="size-9 shrink-0 rounded-lg" />
           {(!collapsed || mobileOpen) && (
             <div>
               <span className="brand-name">charm</span>

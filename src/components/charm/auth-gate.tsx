@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
-import { ArrowRight, LoaderCircle, LockKeyhole, Mail, ShieldCheck, Sprout } from "lucide-react";
+import { ArrowRight, LoaderCircle, LockKeyhole, Mail, ShieldCheck } from "lucide-react";
+import charmLogo from "@/assets/charm-logo-opcao-a-v3.png";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/features/charm/auth-context";
@@ -75,7 +76,7 @@ function AuthLoading({ message = "Verificando seu acesso…" }: { message?: stri
 function AuthBrand() {
   return (
     <div className="auth-brand">
-      <Sprout /> <span>charm</span>
+      <img src={charmLogo} alt="" /> <span>charm</span>
     </div>
   );
 }

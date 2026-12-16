@@ -17,3 +17,5 @@
 - [x] Add manager, supervisor and professional profiles with per-user module permissions enforced by Supabase RPCs
 - [ ] Validate the SQL scripts and invitation Edge Function in the live Supabase project; configure Auth redirect URLs and deploy the function
 - [ ] Plan data normalization, audit actor identity, backups/retention, and import of local browser backups before production use
+- [x] Design the Charm logo (C + scissors + comb), pick the direction with the user, and refine it for small sizes
+- [x] Apply the chosen logo to the browser favicon, the sidebar, the login screen, and the PWA (manifest + icon set)
