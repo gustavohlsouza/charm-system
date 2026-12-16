@@ -633,10 +633,11 @@ export function CharmProvider({ children }: { children: ReactNode }) {
         clearWorkspace: () => {
           update(
             (current) => ({
-              ...createEmptyWorkspace(),
-              professionals: current.professionals,
+              ...current,
+              appointments: [],
+              waitingList: [],
             }),
-            "Os dados do salão foram removidos. A equipe foi preservada.",
+            "Agenda e lista de espera limpas. Clientes e equipe foram preservados.",
           );
         },
       }}
