@@ -200,18 +200,230 @@ export function AgendaPage({ initialDate }: { initialDate?: string }) {
           {dayAppointments.length} atendimentos no dia
         </span>
       </div>
+      {view === "month" ? (
+        <Panel className="agenda-month">
+          <div className="month-grid">
+            {["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"].map((d) => (
+              <div className="p-3 text-center text-xs text-muted-foreground" key={d}>
+                {d}
+              </div>
+            ))}
+            {monthDays.map((d) => {
+              const appointments = filtered
+                .filter((a) => a.date === d)
+                .sort((a, b) => a.time.localeCompare(b.time));
+              return (
+                <div
+                  className={`month-cell ${d.slice(0, 7) !== day.slice(0, 7) ? "other" : ""}`}
+                  key={d}
+                >
+                  <Button
+                    variant={d === today ? "default" : "ghost"}
+                    size="sm"
+                    className="size-7 p-0 text-xs"
+                    aria-label={`Ver ${dateLabel(d)}`}
+                    onClick={() => {
+                      setSelected(d);
+                      setView("day");
+                    }}
+                  >
+                    {parseDay(d).getDate()}
+                  </Button>
+                  {appointments.slice(0, 3).map((a) => (
+                    <Button
+                      key={a.id}
+                      variant="ghost"
+                      className={`month-appointment color-${data.professionals.find((p) => p.id === a.professionalId)?.color ?? "sage"}`}
+                      onClick={() => openEditor({ kind: "appointment", id: a.id })}
+                    >
+                      {a.time} {data.clients.find((c) => c.id === a.clientId)?.name.split(" ")[0]}
+                    </Button>
+                  ))}
+                  {appointments.length > 3 && (
+                    <Button
+                      variant="link"
+                      className="h-6 p-0 text-[10px]"
+                      onClick={() => {
+                        setSelected(d);
+                        setView("day");
+                      }}
+                    >
+                      +{appointments.length - 3} atendimentos
+                    </Button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </Panel>
+      ) : (
+        <Panel className="agenda-timeline">
+          <div
+            className={`timeline-header ${view === "week" ? "week-timeline" : ""}`}
+            style={{
+              gridTemplateColumns: `65px repeat(${view === "day" ? Math.max(1, professionals.length) : 7}, minmax(135px, 1fr))`,
+            }}
+          >
+            <div className="timeline-head text-muted-foreground">
+              <CalendarDays className="mx-auto size-4" />
+            </div>
+            {view === "day" ? (
+              professionals.length ? (
+                professionals.map((p) => (
+                  <div key={p.id} className="timeline-head">
+                    <div className="flex items-center justify-center gap-2">
+                      <Avatar name={p.name} color={p.color} />
+                      <span className="text-xs">{p.name.split(" ")[0]}</span>
+                    </div>
+                    <p className="mt-2 text-[10px] text-muted-foreground">{p.specialty}</p>
+                  </div>
+                ))
+              ) : (
+                <div className="timeline-head text-xs text-muted-foreground">
+                  Nenhuma profissional
+                </div>
+              )
+            ) : (
+              weekDays.map((d) => (
+                <div key={d} className="timeline-head">
+                  <Button
+                    variant={d === today ? "secondary" : "ghost"}
+                    className="h-auto flex-col gap-1 px-2 py-1"
+                    onClick={() => {
+                      setSelected(d);
+                      setView("day");
+                    }}
+                  >
+                    <span className="text-[10px] capitalize text-muted-foreground">
+                      {dateLabel(d, { weekday: "short" })}
+                    </span>
+                    <span className="text-xl">{parseDay(d).getDate()}</span>
+                  </Button>
+                </div>
+              ))
+            )}
+          </div>
+          <div
+            className={`timeline-body ${view === "week" ? "week-timeline" : ""}`}
+            style={{
+              gridTemplateColumns: `65px repeat(${view === "day" ? Math.max(1, professionals.length) : 7}, minmax(135px, 1fr))`,
+            }}
+          >
+            <div className="time-axis">
+              {Array.from({ length: endHour - startHour }, (_, i) => (
+                <div key={i} className="time-label">
+                  {String(i + startHour).padStart(2, "0")}:00
+                </div>
+              ))}
+            </div>
+            {view === "day" ? (
+              professionals.length ? (
+                professionals.map((p) => {
+                  const appointments = dayAppointments.filter((a) => a.professionalId === p.id);
+                  const layout = layoutAppointments(appointments);
+                  return (
+                    <div
+                      key={p.id}
+                      className="timeline-column"
+                      style={{ height: (endHour - startHour) * 80 }}
+                      aria-label={`Agenda de ${p.name}`}
+                    >
+                      {Array.from({ length: endHour - startHour }, (_, index) => {
+                        const hour = startHour + index;
+                        return (
+                          <button
+                            key={hour}
+                            type="button"
+                            className="time-slot"
+                            style={{ top: index * 80 }}
+                            aria-label={`Agendar com ${p.name} às ${String(hour).padStart(2, "0")}:00`}
+                            onClick={() =>
+                              openEditor({
+                                kind: "appointment",
+                                date: day,
+                                time: `${String(hour).padStart(2, "0")}:00`,
+                                professionalId: p.id,
+                              })
+                            }
+                          />
+                        );
+                      })}
+                      {appointments.map((a) => {
+                        const position = layout.get(a.id);
+                        return (
+                          <AppointmentBlock
+                            key={a.id}
+                            appointment={a}
+                            startHour={startHour}
+                            lane={position?.lane ?? 0}
+                            lanes={position?.lanes ?? 1}
+                          />
+                        );
+                      })}
+                    </div>
+                  );
+                })
+              ) : (
+                <div className="timeline-column" style={{ height: (endHour - startHour) * 80 }} />
+              )
+            ) : (
+              weekDays.map((d) => {
+                const appointments = filtered.filter((a) => a.date === d);
+                const layout = layoutAppointments(appointments);
+                return (
+                  <div
+                    key={d}
+                    className="timeline-column"
+                    style={{ height: (endHour - startHour) * 80 }}
+                  >
+                    {Array.from({ length: endHour - startHour }, (_, index) => {
+                      const hour = startHour + index;
+                      return (
+                        <button
+                          key={hour}
+                          type="button"
+                          className="time-slot"
+                          style={{ top: index * 80 }}
+                          aria-label={`Agendar em ${dateLabel(d)} às ${String(hour).padStart(2, "0")}:00`}
+                          onClick={() =>
+                            openEditor({
+                              kind: "appointment",
+                              date: d,
+                              time: `${String(hour).padStart(2, "0")}:00`,
+                            })
+                          }
+                        />
+                      );
+                    })}
+                    {appointments.map((a) => {
+                      const position = layout.get(a.id);
+                      return (
+                        <AppointmentBlock
+                          key={a.id}
+                          appointment={a}
+                          startHour={startHour}
+                          lane={position?.lane ?? 0}
+                          lanes={position?.lanes ?? 1}
+                        />
+                      );
+                    })}
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </Panel>
+      )}
       <div className="mt-4">
         <Panel title="Agendamentos do dia" subtitle={dateLabel(day)}>
+          {isProfessional && !assignedProfessionalId && (
+            <p className="p-4 text-sm text-muted-foreground">
+              Peça à gerência para vincular seu usuário ao cadastro profissional em Usuários e permissões. Depois disso, sua agenda aparecerá aqui.
+            </p>
+          )}
           <AppointmentTable appointments={dayAppointments} />
         </Panel>
       </div>
-      {isProfessional && !assignedProfessionalId && (
-        <Panel title="Perfil profissional não vinculado">
-          <p className="p-4 text-sm text-muted-foreground">
-            Peça à gerência para vincular seu usuário ao seu cadastro em Usuários e permissões. Depois disso, sua agenda aparecerá aqui.
-          </p>
-        </Panel>
-      )}
       <Panel
         title="Lembretes próximos"
         subtitle={`${upcomingReminders.length} atendimentos nos próximos 7 dias. Abra uma mensagem pronta no WhatsApp ou confirme a presença.`}
@@ -482,220 +694,6 @@ export function AgendaPage({ initialDate }: { initialDate?: string }) {
               Ainda não há clientes aguardando horário. Cadastre uma cliente acima para começar.
             </p>
           )}
-        </Panel>
-      )}
-      {view === "month" ? (
-        <Panel className="agenda-month">
-          <div className="month-grid">
-            {["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"].map((d) => (
-              <div className="p-3 text-center text-xs text-muted-foreground" key={d}>
-                {d}
-              </div>
-            ))}
-            {monthDays.map((d) => {
-              const appointments = filtered
-                .filter((a) => a.date === d)
-                .sort((a, b) => a.time.localeCompare(b.time));
-              return (
-                <div
-                  className={`month-cell ${d.slice(0, 7) !== day.slice(0, 7) ? "other" : ""}`}
-                  key={d}
-                >
-                  <Button
-                    variant={d === today ? "default" : "ghost"}
-                    size="sm"
-                    className="size-7 p-0 text-xs"
-                    aria-label={`Ver ${dateLabel(d)}`}
-                    onClick={() => {
-                      setSelected(d);
-                      setView("day");
-                    }}
-                  >
-                    {parseDay(d).getDate()}
-                  </Button>
-                  {appointments.slice(0, 3).map((a) => (
-                    <Button
-                      key={a.id}
-                      variant="ghost"
-                      className={`month-appointment color-${data.professionals.find((p) => p.id === a.professionalId)?.color ?? "sage"}`}
-                      onClick={() => openEditor({ kind: "appointment", id: a.id })}
-                    >
-                      {a.time} {data.clients.find((c) => c.id === a.clientId)?.name.split(" ")[0]}
-                    </Button>
-                  ))}
-                  {appointments.length > 3 && (
-                    <Button
-                      variant="link"
-                      className="h-6 p-0 text-[10px]"
-                      onClick={() => {
-                        setSelected(d);
-                        setView("day");
-                      }}
-                    >
-                      +{appointments.length - 3} atendimentos
-                    </Button>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </Panel>
-      ) : (
-        <Panel className="agenda-timeline">
-          <div
-            className={`timeline-header ${view === "week" ? "week-timeline" : ""}`}
-            style={{
-              gridTemplateColumns: `65px repeat(${view === "day" ? Math.max(1, professionals.length) : 7}, minmax(135px, 1fr))`,
-            }}
-          >
-            <div className="timeline-head text-muted-foreground">
-              <CalendarDays className="mx-auto size-4" />
-            </div>
-            {view === "day" ? (
-              professionals.length ? (
-                professionals.map((p) => (
-                  <div key={p.id} className="timeline-head">
-                    <div className="flex items-center justify-center gap-2">
-                      <Avatar name={p.name} color={p.color} />
-                      <span className="text-xs">{p.name.split(" ")[0]}</span>
-                    </div>
-                    <p className="mt-2 text-[10px] text-muted-foreground">{p.specialty}</p>
-                  </div>
-                ))
-              ) : (
-                <div className="timeline-head text-xs text-muted-foreground">
-                  Nenhuma profissional
-                </div>
-              )
-            ) : (
-              weekDays.map((d) => (
-                <div key={d} className="timeline-head">
-                  <Button
-                    variant={d === today ? "secondary" : "ghost"}
-                    className="h-auto flex-col gap-1 px-2 py-1"
-                    onClick={() => {
-                      setSelected(d);
-                      setView("day");
-                    }}
-                  >
-                    <span className="text-[10px] capitalize text-muted-foreground">
-                      {dateLabel(d, { weekday: "short" })}
-                    </span>
-                    <span className="text-xl">{parseDay(d).getDate()}</span>
-                  </Button>
-                </div>
-              ))
-            )}
-          </div>
-          <div
-            className={`timeline-body ${view === "week" ? "week-timeline" : ""}`}
-            style={{
-              gridTemplateColumns: `65px repeat(${view === "day" ? Math.max(1, professionals.length) : 7}, minmax(135px, 1fr))`,
-            }}
-          >
-            <div className="time-axis">
-              {Array.from({ length: endHour - startHour }, (_, i) => (
-                <div key={i} className="time-label">
-                  {String(i + startHour).padStart(2, "0")}:00
-                </div>
-              ))}
-            </div>
-            {view === "day" ? (
-              professionals.length ? (
-                professionals.map((p) => {
-                  const appointments = dayAppointments.filter((a) => a.professionalId === p.id);
-                  const layout = layoutAppointments(appointments);
-                  return (
-                    <div
-                      key={p.id}
-                      className="timeline-column"
-                      style={{ height: (endHour - startHour) * 80 }}
-                      aria-label={`Agenda de ${p.name}`}
-                    >
-                      {Array.from({ length: endHour - startHour }, (_, index) => {
-                        const hour = startHour + index;
-                        return (
-                          <button
-                            key={hour}
-                            type="button"
-                            className="time-slot"
-                            style={{ top: index * 80 }}
-                            aria-label={`Agendar com ${p.name} às ${String(hour).padStart(2, "0")}:00`}
-                            onClick={() =>
-                              openEditor({
-                                kind: "appointment",
-                                date: day,
-                                time: `${String(hour).padStart(2, "0")}:00`,
-                                professionalId: p.id,
-                              })
-                            }
-                          />
-                        );
-                      })}
-                      {appointments.map((a) => {
-                        const position = layout.get(a.id);
-                        return (
-                          <AppointmentBlock
-                            key={a.id}
-                            appointment={a}
-                            startHour={startHour}
-                            lane={position?.lane ?? 0}
-                            lanes={position?.lanes ?? 1}
-                          />
-                        );
-                      })}
-                    </div>
-                  );
-                })
-              ) : (
-                <div className="timeline-column" style={{ height: (endHour - startHour) * 80 }} />
-              )
-            ) : (
-              weekDays.map((d) => {
-                const appointments = filtered.filter((a) => a.date === d);
-                const layout = layoutAppointments(appointments);
-                return (
-                  <div
-                    key={d}
-                    className="timeline-column"
-                    style={{ height: (endHour - startHour) * 80 }}
-                  >
-                    {Array.from({ length: endHour - startHour }, (_, index) => {
-                      const hour = startHour + index;
-                      return (
-                        <button
-                          key={hour}
-                          type="button"
-                          className="time-slot"
-                          style={{ top: index * 80 }}
-                          aria-label={`Agendar em ${dateLabel(d)} às ${String(hour).padStart(2, "0")}:00`}
-                          onClick={() =>
-                            openEditor({
-                              kind: "appointment",
-                              date: d,
-                              time: `${String(hour).padStart(2, "0")}:00`,
-                            })
-                          }
-                        />
-                      );
-                    })}
-                    {appointments.map((a) => {
-                      const position = layout.get(a.id);
-                      return (
-                        <AppointmentBlock
-                          key={a.id}
-                          appointment={a}
-                          startHour={startHour}
-                          lane={position?.lane ?? 0}
-                          lanes={position?.lanes ?? 1}
-                        />
-                      );
-                    })}
-                  </div>
-                );
-              })
-            )}
-          </div>
         </Panel>
       )}
     </>
