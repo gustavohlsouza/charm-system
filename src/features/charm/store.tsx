@@ -631,7 +631,13 @@ export function CharmProvider({ children }: { children: ReactNode }) {
         confirm: setConfirmation,
         closeConfirmation: () => setConfirmation(null),
         clearWorkspace: () => {
-          update(() => createEmptyWorkspace(), "Os dados do salão foram removidos.");
+          update(
+            (current) => ({
+              ...createEmptyWorkspace(),
+              professionals: current.professionals,
+            }),
+            "Os dados do salão foram removidos. A equipe foi preservada.",
+          );
         },
       }}
     >
