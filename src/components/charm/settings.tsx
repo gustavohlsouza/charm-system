@@ -181,8 +181,9 @@ export function SettingsPage() {
       <section className="settings-section">
         <h2 className="text-base font-medium">Limpar dados do salão</h2>
         <p className="mb-5 mt-2 text-xs leading-relaxed text-muted-foreground">
-          Apague clientes, agendamentos, equipe, serviços, estoque, caixa e lançamentos para começar
-          do zero. Seu login e acesso de gerência serão mantidos.
+          Apague clientes, agendamentos, serviços, estoque, caixa e lançamentos para começar do
+          zero. Os profissionais cadastrados e suas configurações de equipe, assim como seu login e
+          acesso de gerência, serão preservados.
         </p>
         <Button
           variant="outline"
@@ -190,7 +191,7 @@ export function SettingsPage() {
             confirm({
               title: "Apagar todos os dados do salão?",
               description:
-                "Clientes, agendamentos, equipe, serviços, estoque, caixa, fornecedores, lançamentos e dados do salão serão removidos. Seu login e acesso de gerência serão preservados. Esta ação não pode ser desfeita; baixe um backup se quiser guardar uma cópia.",
+                "Clientes, agendamentos, serviços, estoque, caixa, fornecedores, lançamentos e dados do salão serão removidos. Os profissionais cadastrados e suas configurações de equipe, assim como seu login e acesso de gerência, serão preservados. Esta ação não pode ser desfeita; baixe um backup se quiser guardar uma cópia.",
               action: "Apagar dados do salão",
               destructive: true,
               onConfirm: clearWorkspace,
@@ -198,7 +199,7 @@ export function SettingsPage() {
           }
         >
           <RotateCcw />
-          Limpar tudo e começar do zero
+          Limpar dados do salão
         </Button>
       </section>
     </>
