@@ -1,7 +1,7 @@
 import type { Service } from "./types";
 
 // Additional nail services requested for the salon's service menu.
-export const SERVICE_CATALOG_VERSION = 2;
+export const SERVICE_CATALOG_VERSION = 3;
 
 export const nailServiceAdditions: Service[] = [
   { id: "service-default-gel-tips-simple", name: "Alongamento em gel na tips — aplicação simples", category: "unhas", duration: 150, price: 160, color: "sage", active: true },
@@ -28,6 +28,28 @@ export const nailServiceAdditions: Service[] = [
   { id: "service-default-traditional-feet", name: "Esmaltação tradicional — pés", category: "unhas", duration: 45, price: 45, color: "sage", active: true },
   { id: "service-default-traditional-hands", name: "Esmaltação tradicional — mãos", category: "unhas", duration: 40, price: 40, color: "sage", active: true },
   { id: "service-default-traditional-feet-hands", name: "Esmaltação tradicional — pé + mão", category: "unhas", duration: 75, price: 70, color: "sage", active: true },
+];
+
+// Additional services found in the salon's previous system.
+export const otherSystemServiceAdditions: Service[] = [
+  { id: "service-default-adhesive", name: "Adesivo para unhas", category: "unhas", duration: 10, price: 4, color: "sage", active: true },
+  { id: "service-default-eyebrow-color", name: "Coloração de sobrancelha", category: "estética", duration: 20, price: 20, color: "rose", active: true },
+  { id: "service-default-gel-hands-traditional-feet", name: "Combo mão em gel + pé tradicional", category: "unhas", duration: 130, price: 120, color: "sage", active: true },
+  { id: "service-default-nail-decoration", name: "Decoração de unhas", category: "unhas", duration: 10, price: 20, color: "sage", active: true },
+  { id: "service-default-hydration-menu", name: "Hidratação — cardápio", category: "cabelo", duration: 30, price: 40, color: "terracotta", active: true },
+  { id: "service-default-plasma-jet", name: "Jato de plasma", category: "estética", duration: 60, price: 250, color: "rose", active: true },
+  { id: "service-default-hair-wash", name: "Lavagem", category: "cabelo", duration: 15, price: 50, color: "terracotta", active: true },
+  { id: "service-default-lumier-menu", name: "Lumiér — cardápio", category: "cabelo", duration: 30, price: 40, color: "terracotta", active: true },
+  { id: "service-default-lumiere", name: "Lumière (a partir de R$ 99)", category: "cabelo", duration: 50, price: 99, color: "terracotta", active: true },
+  { id: "service-default-micropigmentation-hair-stroke", name: "Micropigmentação fio a fio", category: "estética", duration: 90, price: 400, color: "rose", active: true },
+  { id: "service-default-nutrition-menu", name: "Nutrição — cardápio", category: "cabelo", duration: 30, price: 50, color: "terracotta", active: true },
+  { id: "service-default-paranaue-treatment", name: "Paranaue", category: "cabelo", duration: 30, price: 100, color: "terracotta", active: true },
+  { id: "service-default-neck-hair-removal", name: "Depilação de pescoço", category: "estética", duration: 30, price: 65, color: "rose", active: true },
+  { id: "service-default-hair-reconstruction-menu", name: "Reconstrução — cardápio", category: "cabelo", duration: 30, price: 60, color: "terracotta", active: true },
+  { id: "service-default-eyelash-removal", name: "Remoção de cílios", category: "estética", duration: 30, price: 50, color: "rose", active: true },
+  { id: "service-default-gel-polish-removal", name: "Remoção de esmalte em gel", category: "unhas", duration: 15, price: 20, color: "sage", active: true },
+  { id: "service-default-travel-fee", name: "Taxa de deslocamento (valor a combinar)", category: "outros", duration: 30, price: 0, color: "blue", active: true },
+  { id: "service-default-highlights-test", name: "Teste de mechas (valor a combinar)", category: "cabelo", duration: 60, price: 0, color: "terracotta", active: true },
 ];
 
 // Standard Charm service list for a newly created salon.
@@ -448,4 +470,5 @@ export const defaultSalonServices: Service[] = [
     active: true,
   },
   ...nailServiceAdditions,
+  ...otherSystemServiceAdditions,
 ];
