@@ -20,6 +20,7 @@ import {
   DialogHeader,
 } from "@/components/ui/dialog";
 import { useCharm } from "@/features/charm/store";
+import { ClientImportControl } from "./client-import";
 import { money, dateLabel, normalized, appointmentServiceNames } from "@/features/charm/logic";
 import {
   PageHeading,
@@ -58,10 +59,13 @@ export function ClientsPage() {
         title="Clientes"
         subtitle="Conhecer cada história é o primeiro passo para cuidar bem."
         action={
-          <Button onClick={() => openEditor({ kind: "client" })}>
-            <Plus />
-            Nova cliente
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <ClientImportControl />
+            <Button onClick={() => openEditor({ kind: "client" })}>
+              <Plus />
+              Nova cliente
+            </Button>
+          </div>
         }
       />
       <div className="filter-bar">
