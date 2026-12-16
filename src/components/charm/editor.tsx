@@ -120,8 +120,8 @@ function findClientDayAppointments(appointments: Appointment[], selected: Appoin
 function ClientProfileNotice({ client, onEdit }: { client?: Client; onEdit: () => void }) {
   if (!client) return null;
   const missing: string[] = [];
-  if (client.name.trim().split(/\\s+/).filter(Boolean).length < 2) missing.push("sobrenome");
-  if ((client.phone ?? "").replace(/\\D/g, "").length < 10) missing.push("telefone");
+  if (client.name.trim().split(/\s+/).filter(Boolean).length < 2) missing.push("sobrenome");
+  if ((client.phone ?? "").replace(/\D/g, "").length < 10) missing.push("telefone");
   if (!missing.length) return null;
 
   return (
