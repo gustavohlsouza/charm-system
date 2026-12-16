@@ -20,6 +20,8 @@
 
    Ela precisa do segredo `SUPABASE_SERVICE_ROLE_KEY`, que o runtime das Edge Functions disponibiliza automaticamente. Nunca copie esse segredo para o app, `.env.local` ou GitHub.
 
+   O Supabase Auth limita quantos e-mails ele dispara por minuto (Authentication → Rate limits → Email rate limit). Ao convidar várias pessoas em sequência, a função devolve o aviso "Muitos e-mails foram enviados em sequência", cancela o convite e permite tentar de novo cerca de um minuto depois. Para convidar em lote, aumente esse limite no painel do Supabase.
+
 8. Entre no Charm com o primeiro usuário. A aba **Usuários e permissões** permite convidar usuários e ajustar seus acessos individualmente.
 
 Os scripts criam `salons`, `salon_members`, `salon_workspace` e `salon_invites`, habilitam RLS e disponibilizam funções RPC seguras:

@@ -33,18 +33,60 @@ function configured() {
   return { url: supabaseUrl, key: supabaseKey };
 }
 
-function responseMessage(value: unknown) {
+export class CharmAuthError extends Error {
+  readonly status: number;
+  readonly code: string;
+  constructor(message: string, status = 0, code = "") {
+    super(message);
+    this.name = "CharmAuthError";
+    this.status = status;
+    this.code = code;
+  }
+}
+
+const rateLimitedMessage =
+  "Muitos e-mails foram enviados em sequência. Aguarde cerca de 1 minuto e tente de novo.";
+
+const friendlyMessages: [RegExp, string][] = [
+  [/rate limit|over_email_send_rate_limit/i, rateLimitedMessage],
+  [/invalid login credentials/i, "E-mail ou senha incorretos."],
+  [
+    /email not confirmed/i,
+    "Confirme seu e-mail antes de entrar. Use o link recebido por e-mail.",
+  ],
+  [
+    /email link is invalid|one-time token not found|has expired/i,
+    "Este link expirou. Peça um novo convite ou use “Esqueci minha senha”.",
+  ],
+  [
+    /user already registered/i,
+    "Este e-mail já tem acesso ao salão. Peça à gerência para ajustar os acessos.",
+  ],
+];
+
+export function authErrorMessage(raw: string, status = 0): string {
+  for (const [pattern, message] of friendlyMessages) {
+    if (pattern.test(raw)) return message;
+  }
+  if (status === 429) return rateLimitedMessage;
+  return raw;
+}
+
+function responseDetail(value: unknown): { message: string; code: string } {
   if (value && typeof value === "object") {
     const record = value as Record<string, unknown>;
-    return String(
-      record["msg"] ??
-        record["message"] ??
-        record["error_description"] ??
-        record["error"] ??
-        "Erro na comunicação com o Supabase.",
-    );
+    return {
+      message: String(
+        record["msg"] ??
+          record["message"] ??
+          record["error_description"] ??
+          record["error"] ??
+          "Erro na comunicação com o Supabase.",
+      ),
+      code: String(record["error_code"] ?? record["code"] ?? ""),
+    };
   }
-  return "Erro na comunicação com o Supabase.";
+  return { message: "Erro na comunicação com o Supabase.", code: "" };
 }
 
 async function request<T>(path: string, options: RequestInit = {}, token?: string): Promise<T> {
@@ -59,7 +101,14 @@ async function request<T>(path: string, options: RequestInit = {}, token?: strin
     },
   });
   const body = await response.json().catch(() => null);
-  if (!response.ok) throw new Error(responseMessage(body));
+  if (!response.ok) {
+    const detail = responseDetail(body);
+    throw new CharmAuthError(
+      authErrorMessage(detail.message, response.status),
+      response.status,
+      detail.code,
+    );
+  }
   return body as T;
 }
 

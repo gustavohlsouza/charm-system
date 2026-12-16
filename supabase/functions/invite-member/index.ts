@@ -77,7 +77,22 @@ Deno.serve(async (request) => {
     });
     if (emailError) {
       await actorClient.rpc("cancel_salon_invitation", { p_invite_id: invitation.invite_id });
-      return Response.json({ error: emailError.message }, { status: 400, headers: corsHeaders });
+      // Supabase Auth throttles how many e-mails it dispatches per minute. The invite
+      // row was already rolled back, so the manager can simply try again shortly.
+      const limited =
+        /rate limit/i.test(emailError.message) ||
+        (emailError as { code?: string }).code === "over_email_send_rate_limit";
+      return Response.json(
+        limited
+          ? {
+              error:
+                "Muitos e-mails foram enviados em sequência. Aguarde cerca de 1 minuto e tente de novo.",
+              code: "email_rate_limited",
+              retry_after_seconds: 60,
+            }
+          : { error: emailError.message },
+        { status: limited ? 429 : 400, headers: corsHeaders },
+      );
     }
     return Response.json({ invited: true }, { headers: corsHeaders });
   } catch {
