@@ -179,27 +179,26 @@ export function SettingsPage() {
         </p>
       </section>
       <section className="settings-section">
-        <h2 className="text-base font-medium">Limpar dados do salão</h2>
+        <h2 className="text-base font-medium">Limpar agenda</h2>
         <p className="mb-5 mt-2 text-xs leading-relaxed text-muted-foreground">
-          Apague clientes, agendamentos, serviços, estoque, caixa e lançamentos para começar do
-          zero. Os profissionais cadastrados e suas configurações de equipe, assim como seu login e
-          acesso de gerência, serão preservados.
+          Remova os agendamentos e a lista de espera para recomeçar a agenda. Clientes, equipe,
+          serviços, estoque, caixa, financeiro, configurações e seu acesso serão preservados.
         </p>
         <Button
           variant="outline"
           onClick={() =>
             confirm({
-              title: "Apagar todos os dados do salão?",
+              title: "Limpar agenda e lista de espera?",
               description:
-                "Clientes, agendamentos, serviços, estoque, caixa, fornecedores, lançamentos e dados do salão serão removidos. Os profissionais cadastrados e suas configurações de equipe, assim como seu login e acesso de gerência, serão preservados. Esta ação não pode ser desfeita; baixe um backup se quiser guardar uma cópia.",
-              action: "Apagar dados do salão",
+                "Todos os agendamentos e itens da lista de espera serão removidos. Clientes, equipe, serviços, estoque, caixa, financeiro, fornecedores e configurações do salão serão preservados. Esta ação não pode ser desfeita.",
+              action: "Limpar agenda",
               destructive: true,
               onConfirm: clearWorkspace,
             })
           }
         >
           <RotateCcw />
-          Limpar dados do salão
+          Limpar agenda
         </Button>
       </section>
     </>
