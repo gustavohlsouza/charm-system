@@ -14,8 +14,10 @@ import {
   UserPlus,
   CircleDollarSign,
   Sprout,
+  Search,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { useCharm } from "@/features/charm/store";
 import { useAuth } from "@/features/charm/auth-context";
 import {
@@ -26,8 +28,10 @@ import {
   periodTotals,
   monthRange,
   appointmentServiceIds,
+  professionalCommissionRate,
 } from "@/features/charm/logic";
 import { PageHeading, StatCard, Panel, AppointmentTable, EmptyState } from "./shared";
+import type { Professional, Service } from "@/features/charm/types";
 import { RevenueChart } from "./charts";
 export function OverviewPage() {
   const { data, today, openEditor, can } = useCharm();
@@ -299,9 +303,187 @@ export function OverviewPage() {
           </div>
         </div>
       </div>
+      {isProfessional && overviewData.professionals[0] && (
+        <ProfessionalCommissionPanel
+          professional={overviewData.professionals[0]}
+          services={data.services}
+        />
+      )}
     </>
   );
 }
+
+function ProfessionalCommissionPanel({
+  professional,
+  services,
+}: {
+  professional: Professional;
+  services: Service[];
+}) {
+  const [search, setSearch] = useState("");
+  const [category, setCategory] = useState("all");
+  const [showAll, setShowAll] = useState(false);
+  const normalizedSearch = search
+    .trim()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLocaleLowerCase("pt-BR");
+  const categories = ["unhas", "cabelo", "estética", "maquiagem", "outros"];
+  const categoryLabels: Record<string, string> = {
+    unhas: "Unhas · manicure e pedicure",
+    cabelo: "Cabelo",
+    estética: "Estética",
+    maquiagem: "Maquiagem",
+    outros: "Outros",
+  };
+  const filteredServices = services.filter((service) => {
+    const serviceName = service.name
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLocaleLowerCase("pt-BR");
+    return (
+      service.active &&
+      (category === "all" || service.category === category) &&
+      (!normalizedSearch || serviceName.includes(normalizedSearch))
+    );
+  });
+  const personalizedServices = filteredServices.filter(
+    (service) => (professional.commissionByService?.[service.id] ?? 0) > 0,
+  );
+  const visibleServices =
+    showAll || normalizedSearch ? filteredServices : personalizedServices;
+  const visibleCategories = categories.filter((item) =>
+    visibleServices.some((service) => service.category === item),
+  );
+
+  return (
+    <Panel
+      title="Minha comissão por serviço"
+      subtitle="Consulte a porcentagem aplicada nos seus atendimentos."
+    >
+      <div className="space-y-4 px-4 pb-4 sm:px-5">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/15 bg-primary/[0.04] p-4">
+          <div>
+            <p className="text-xs text-muted-foreground">Comissão padrão</p>
+            <p className="mt-1 font-display text-3xl font-semibold text-primary">
+              {professional.commission.toLocaleString("pt-BR")}%
+            </p>
+          </div>
+          <p className="max-w-sm text-xs leading-relaxed text-muted-foreground">
+            Serviços personalizados usam uma taxa própria. Os demais seguem a comissão padrão.
+          </p>
+        </div>
+
+        <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_220px_auto]">
+          <label className="relative block">
+            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Pesquisar serviço..."
+              aria-label="Pesquisar serviço na comissão"
+              className="pl-9"
+            />
+          </label>
+          <select
+            className="form-select"
+            aria-label="Filtrar comissões por categoria"
+            value={category}
+            onChange={(event) => setCategory(event.target.value)}
+          >
+            <option value="all">Todas as categorias</option>
+            {categories.map((item) => (
+              <option key={item} value={item}>
+                {categoryLabels[item]}
+              </option>
+            ))}
+          </select>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setShowAll((value) => !value)}
+            aria-pressed={showAll}
+          >
+            {showAll ? "Mostrar personalizadas" : "Ver todos os serviços"}
+          </Button>
+        </div>
+
+        <p className="text-xs text-muted-foreground" aria-live="polite">
+          {normalizedSearch
+            ? `${filteredServices.length} serviço(s) encontrados.`
+            : showAll
+              ? `${filteredServices.length} serviço(s) · ${personalizedServices.length} com taxa personalizada.`
+              : `${personalizedServices.length} serviço(s) com taxa personalizada.`}
+          {!showAll && !normalizedSearch && " Os demais usam a taxa padrão."}
+        </p>
+
+        <div className="max-h-[420px] space-y-2 overflow-y-auto pr-1">
+          {visibleCategories.map((itemCategory) => {
+            const rows = visibleServices.filter((service) => service.category === itemCategory);
+            const customCount = rows.filter(
+              (service) => (professional.commissionByService?.[service.id] ?? 0) > 0,
+            ).length;
+            return (
+              <details
+                key={itemCategory}
+                className="group rounded-lg border border-border/70 bg-background"
+                open={!showAll && !normalizedSearch}
+              >
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-3 py-3 text-sm font-medium marker:hidden hover:bg-muted/30">
+                  <span>{categoryLabels[itemCategory]}</span>
+                  <span className="text-xs font-normal text-muted-foreground">
+                    {showAll || normalizedSearch
+                      ? `${customCount} personalizadas · ${rows.length} serviços`
+                      : `${rows.length} personalizadas`}
+                  </span>
+                </summary>
+                <div className="border-t border-border/70 px-2">
+                  {rows.map((service) => {
+                    const hasCustomRate =
+                      (professional.commissionByService?.[service.id] ?? 0) > 0;
+                    const rate = professionalCommissionRate(professional, service.id);
+                    return (
+                      <div
+                        key={service.id}
+                        className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 px-2 py-3 last:border-b-0"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-medium" title={service.name}>
+                            {service.name}
+                          </p>
+                          <p className="mt-0.5 text-xs text-muted-foreground">
+                            {hasCustomRate ? "Taxa personalizada" : "Comissão padrão"}
+                          </p>
+                        </div>
+                        <span
+                          className={`shrink-0 rounded-full px-3 py-1 text-sm font-semibold tabular-nums ${hasCustomRate ? "bg-primary/10 text-primary" : "bg-muted text-foreground"}`}
+                        >
+                          {rate.toLocaleString("pt-BR")}%
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </details>
+            );
+          })}
+          {!visibleServices.length && (
+            <EmptyState
+              message={
+                normalizedSearch
+                  ? "Nenhum serviço corresponde à busca."
+                  : showAll
+                    ? "Nenhum serviço ativo encontrado."
+                    : "Nenhum serviço tem taxa personalizada. A comissão padrão se aplica a todos."
+              }
+            />
+          )}
+        </div>
+      </div>
+    </Panel>
+  );
+}
+
 function MiniCalendar({
   today,
   selected,
