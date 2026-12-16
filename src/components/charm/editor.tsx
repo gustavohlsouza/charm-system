@@ -10,6 +10,7 @@ import {
   Info,
   Package,
   Printer,
+  Search,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -58,6 +59,15 @@ const titles = {
   transaction: "lançamento",
 };
 const categories: ServiceCategory[] = ["cabelo", "unhas", "estética", "maquiagem", "outros"];
+const commissionCategoryLabels: Record<ServiceCategory, string> = {
+  unhas: "Unhas · manicure e pedicure",
+  cabelo: "Cabelo",
+  estética: "Estética",
+  maquiagem: "Maquiagem",
+  outros: "Outros",
+};
+const normalizeCommissionSearch = (value: string) =>
+  value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR");
 const paymentMethods = [
   "Dinheiro",
   "Pix",
@@ -464,6 +474,27 @@ function EditorForm({ editor }: { editor: EditorState }) {
   const service = data.services.find((s) => s.id === editor.id);
   const transaction = data.transactions.find((t) => t.id === editor.id);
   const [error, setError] = useState("");
+  const [defaultCommission, setDefaultCommission] = useState(professional?.commission ?? 30);
+  const [commissionSearch, setCommissionSearch] = useState("");
+  const [commissionCategory, setCommissionCategory] = useState<ServiceCategory | "all">("all");
+  const [commissionOverrides, setCommissionOverrides] = useState<Record<string, string>>(() =>
+    Object.fromEntries(
+      data.services.map((item) => [
+        item.id,
+        String(professional?.commissionByService?.[item.id] ?? 0),
+      ] as const),
+    ),
+  );
+  const commissionServices = data.services.filter((item) => {
+    const searchable = normalizeCommissionSearch(item.name);
+    const query = normalizeCommissionSearch(commissionSearch.trim());
+    const enabled = item.active || Boolean(professional?.commissionByService && item.id in professional.commissionByService);
+    return enabled && (commissionCategory === "all" || item.category === commissionCategory) && (!query || searchable.includes(query));
+  });
+  const visibleCommissionCategories =
+    commissionCategory === "all"
+      ? categories.filter((category) => commissionServices.some((item) => item.category === category))
+      : [commissionCategory];
   useEffect(() => {
     if (editor.focusField !== "date") return;
     const timer = window.setTimeout(
@@ -741,11 +772,8 @@ function EditorForm({ editor }: { editor: EditorState }) {
         return;
       }
       for (const item of data.services) {
-        const value = text(`commission-service-${item.id}`);
-        if (
-          value !== "" &&
-          (!Number.isFinite(Number(value)) || Number(value) < 0 || Number(value) > 100)
-        ) {
+        const value = commissionOverrides[item.id] ?? "0";
+        if (!Number.isFinite(Number(value)) || Number(value) < 0 || Number(value) > 100) {
           setError(`A comissão de ${item.name} deve ficar entre 0% e 100%.`);
           return;
         }
@@ -786,10 +814,10 @@ function EditorForm({ editor }: { editor: EditorState }) {
         color,
         commission: number("commission"),
         commissionByService: Object.fromEntries(
-          data.services
-            .map((item) => [item.id, text(`commission-service-${item.id}`)] as const)
-            .filter(([, value]) => value !== "")
-            .map(([serviceId, value]) => [serviceId, Number(value)]),
+          data.services.map((item) => [
+            item.id,
+            Number(commissionOverrides[item.id] ?? "0"),
+          ] as const),
         ),
         active: professional?.active ?? true,
         availability: {
@@ -1588,41 +1616,106 @@ function EditorForm({ editor }: { editor: EditorState }) {
                   step="0.1"
                   required
                   defaultValue={professional?.commission ?? 30}
+                  onChange={(event) => setDefaultCommission(Number(event.target.value) || 0)}
                 />
               </Field>
-              <Field label="Comissão por serviço (%)" full>
-                <p className="text-xs text-muted-foreground">
-                  Deixe em 0% para usar a comissão padrão. Um percentual maior que zero substitui a taxa padrão apenas naquele serviço.
-                </p>
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                  {data.services
-                    .filter(
-                      (item) =>
-                        item.active ||
-                        (professional?.commissionByService &&
-                          item.id in professional.commissionByService),
-                    )
-                    .map((item) => (
-                      <label
-                        key={item.id}
-                        className="flex items-center justify-between gap-3 rounded-md border p-3 text-sm"
-                      >
-                        <span className="min-w-0">{item.name}</span>
-                        <span className="flex shrink-0 items-center gap-1">
-                          <Input
-                            name={`commission-service-${item.id}`}
-                            type="number"
-                            min="0"
-                            max="100"
-                            step="0.1"
-                            placeholder="0 = padrão"
-                            defaultValue={professional?.commissionByService?.[item.id] ?? 0}
-                            className="h-11 w-24 text-right"
-                          />
-                          %
-                        </span>
-                      </label>
-                    ))}
+              <Field label="Comissão por serviço" full>
+                <div className="space-y-3 rounded-xl border border-border bg-muted/20 p-4">
+                  <p className="text-xs leading-relaxed text-muted-foreground">
+                    Comissão padrão: <strong className="text-foreground">{defaultCommission}%</strong>.
+                    Deixe um serviço em 0% para usar essa taxa; informe um percentual maior que zero para personalizar somente aquele serviço.
+                  </p>
+                  <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_220px]">
+                    <label className="relative block">
+                      <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                      <Input
+                        value={commissionSearch}
+                        onChange={(event) => setCommissionSearch(event.target.value)}
+                        placeholder="Pesquisar serviço..."
+                        aria-label="Pesquisar serviço para configurar comissão"
+                        className="pl-9"
+                      />
+                    </label>
+                    <select
+                      className="form-select"
+                      aria-label="Filtrar serviços por categoria"
+                      value={commissionCategory}
+                      onChange={(event) =>
+                        setCommissionCategory(event.target.value as ServiceCategory | "all")
+                      }
+                    >
+                      <option value="all">Todas as categorias</option>
+                      {categories.map((category) => (
+                        <option value={category} key={category}>
+                          {commissionCategoryLabels[category]}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <p className="text-[11px] text-muted-foreground">
+                    {commissionServices.length} {commissionServices.length === 1 ? "serviço encontrado" : "serviços encontrados"}.
+                    Taxas personalizadas aparecem separadas da comissão padrão.
+                  </p>
+                  <div className="max-h-[360px] space-y-4 overflow-y-auto pr-1">
+                    {visibleCommissionCategories.map((category) => {
+                      const items = commissionServices.filter((item) => item.category === category);
+                      if (!items.length) return null;
+                      return (
+                        <section key={category} className="space-y-1">
+                          <h3 className="sticky top-0 z-10 flex items-center justify-between border-b border-primary/25 bg-background/95 px-1 py-2 text-xs font-semibold">
+                            <span>{commissionCategoryLabels[category]}</span>
+                            <span className="text-muted-foreground">{items.length}</span>
+                          </h3>
+                          <div>
+                            {items.map((item) => {
+                              const override = Number(commissionOverrides[item.id] ?? 0);
+                              const inherited = override <= 0;
+                              const effectiveRate = inherited ? defaultCommission : override;
+                              const estimate = (item.price * effectiveRate) / 100;
+                              return (
+                                <div
+                                  key={item.id}
+                                  className="grid grid-cols-[minmax(0,1fr)_100px] items-center gap-3 border-b border-border/70 px-2 py-3 transition-colors hover:bg-muted/25 last:border-b-0 sm:grid-cols-[minmax(0,1fr)_130px]"
+                                >
+                                  <div className="min-w-0">
+                                    <p className="truncate text-sm font-medium" title={item.name}>{item.name}</p>
+                                    <p className={`mt-0.5 text-[11px] ${inherited ? "text-muted-foreground" : "font-medium text-primary"}`}>
+                                      {money(item.price)} · {inherited ? `usa padrão ${effectiveRate}%` : `taxa específica ${effectiveRate}%`} · comissão estimada {money(estimate)}
+                                    </p>
+                                  </div>
+                                  <label className="flex items-center justify-end gap-1.5 text-xs">
+                                    <span className="sr-only">Comissão de {item.name}</span>
+                                    <Input
+                                      name={`commission-service-${item.id}`}
+                                      type="number"
+                                      min="0"
+                                      max="100"
+                                      step="0.1"
+                                      value={commissionOverrides[item.id] ?? "0"}
+                                      onChange={(event) =>
+                                        setCommissionOverrides((current) => ({
+                                          ...current,
+                                          [item.id]: event.target.value,
+                                        }))
+                                      }
+                                      aria-label={`Percentual de comissão para ${item.name}; zero usa a comissão padrão`}
+                                      className="h-10 w-20 text-right"
+                                    />
+                                    %
+                                  </label>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </section>
+                      );
+                    })}
+                    {!commissionServices.length && (
+                      <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
+                        Nenhum serviço encontrado. Tente outro nome ou categoria.
+                      </p>
+                    )}
+                  </div>
                 </div>
               </Field>
               <Field label="Disponibilidade semanal" full>
