@@ -106,23 +106,13 @@ export function conflictingAppointment(
     original.professionalId !== candidate.professionalId;
   if (professional?.availability && scheduleChanged) {
     const availability = professionalScheduleForDate(professional, candidate.date);
-    const starts = minutes(candidate.time);
-    const ends = starts + candidate.duration;
-    const overlapsBreak =
-      availability?.breakStart && availability.breakEnd
-        ? starts < minutes(availability.breakEnd) && ends > minutes(availability.breakStart)
-        : false;
-    if (
-      !availability ||
-      starts < minutes(availability.start) ||
-      ends > minutes(availability.end) ||
-      overlapsBreak
-    )
+    // Workdays and explicit blocked dates still apply, but start/end/break are informational.
+    if (!availability)
       return {
         ...candidate,
         id: "outside-availability",
         clientId: "",
-        time: availability?.start ?? "09:00",
+        time: "09:00",
       };
   }
   return appointments.find(
@@ -181,16 +171,9 @@ export function availableAppointmentSlots(
     const schedule = professionalScheduleForDate(professional, date, true);
     if (!schedule) return [];
     const slots: { professional: Professional; time: string }[] = [];
-    const end = minutes(schedule.end) - duration;
-    for (let starts = minutes(schedule.start); starts <= end; starts += 15) {
+    const latestStart = 24 * 60 - duration;
+    for (let starts = 0; starts <= latestStart; starts += 30) {
       const ends = starts + duration;
-      if (
-        schedule.breakStart &&
-        schedule.breakEnd &&
-        starts < minutes(schedule.breakEnd) &&
-        ends > minutes(schedule.breakStart)
-      )
-        continue;
       const overlaps = appointments.some(
         (item) =>
           item.professionalId === professional.id &&
