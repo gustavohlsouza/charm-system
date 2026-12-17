@@ -1192,8 +1192,8 @@
   position: relative;
 }
 .time-label {
-  height: 80px;
-  padding: 8px 12px;
+  height: 40px;
+  padding: 5px 10px;
   font-size: 10px;
   color: var(--muted-foreground);
   border-bottom: 1px solid var(--border);
@@ -1204,9 +1204,9 @@
   background: repeating-linear-gradient(
     to bottom,
     transparent 0,
-    transparent 79px,
-    var(--border) 79px,
-    var(--border) 80px
+    transparent 39px,
+    var(--border) 39px,
+    var(--border) 40px
   );
   height: 880px;
 }
@@ -1216,7 +1216,7 @@
   left: 4px;
   right: 4px;
   width: calc(100% - 8px);
-  height: 76px;
+  height: 36px;
   padding: 0;
   border: 0;
   border-radius: 5px;
@@ -1228,6 +1228,18 @@
 }
 .time-slot:focus-visible {
   z-index: 2;
+}
+.time-slot-label {
+  position: absolute;
+  top: 2px;
+  left: 7px;
+  color: var(--muted-foreground);
+  font-size: 9px;
+  line-height: 1;
+  pointer-events: none;
+}
+.time-slot:hover .time-slot-label {
+  color: var(--foreground);
 }
 .appointment-block {
   position: absolute;
