@@ -667,6 +667,48 @@ function EditorForm({ editor }: { editor: EditorState }) {
   const [clientName, setClientName] = useState(
     data.clients.find((item) => item.id === initialClientId)?.name ?? "",
   );
+  const [inlineClientFormOpen, setInlineClientFormOpen] = useState(false);
+  const [inlineClientName, setInlineClientName] = useState("");
+  const [inlineClientPhone, setInlineClientPhone] = useState("");
+  const [inlineClientEmail, setInlineClientEmail] = useState("");
+  const [inlineClientBirthday, setInlineClientBirthday] = useState("");
+  const [inlineClientError, setInlineClientError] = useState("");
+  const registerInlineClient = () => {
+    const name = inlineClientName.trim();
+    const phone = inlineClientPhone.trim();
+    if (!name) {
+      setInlineClientError("Informe o nome da cliente.");
+      return;
+    }
+    if (phone.replace(/\D/g, "").length < 10) {
+      setInlineClientError("Informe um telefone válido com DDD.");
+      return;
+    }
+    const newClient: Client = {
+      id: crypto.randomUUID(),
+      name,
+      phone,
+      email: inlineClientEmail.trim(),
+      birthday: inlineClientBirthday,
+      notes: "",
+    };
+    const saved = update(
+      (current) => ({ ...current, clients: [...current.clients, newClient] }),
+      "Cliente cadastrada e adicionada ao agendamento.",
+    );
+    if (!saved) {
+      setInlineClientError("Não foi possível salvar a cliente. Tente novamente.");
+      return;
+    }
+    setSelectedClientId(newClient.id);
+    setClientName(newClient.name);
+    setInlineClientFormOpen(false);
+    setInlineClientError("");
+    setInlineClientName("");
+    setInlineClientPhone("");
+    setInlineClientEmail("");
+    setInlineClientBirthday("");
+  };
   const [selectedServiceIds, setSelectedServiceIds] = useState<string[]>(() =>
     appointment?.serviceIds?.length
       ? appointment.serviceIds
@@ -1113,9 +1155,107 @@ function EditorForm({ editor }: { editor: EditorState }) {
                       );
                       setClientName(value);
                       setSelectedClientId(match?.id ?? "");
+                      if (match) {
+                        setInlineClientFormOpen(false);
+                        setInlineClientError("");
+                      } else if (inlineClientFormOpen) {
+                        setInlineClientName(value);
+                      }
                     }}
                   />
                 </Field>
+                {!selectedClientId && clientName.trim() && (
+                  <div className="field full">
+                    {!inlineClientFormOpen ? (
+                      <div className="flex flex-col gap-3 rounded-lg border border-primary/20 bg-primary/[0.04] p-4 sm:flex-row sm:items-center sm:justify-between">
+                        <div>
+                          <p className="text-sm font-medium">Cliente ainda não cadastrada</p>
+                          <p className="mt-1 text-xs text-muted-foreground">
+                            Cadastre aqui e continue com este agendamento.
+                          </p>
+                        </div>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          onClick={() => {
+                            setInlineClientName(clientName.trim());
+                            setInlineClientFormOpen(true);
+                            setInlineClientError("");
+                          }}
+                        >
+                          <Plus /> Cadastrar cliente
+                        </Button>
+                      </div>
+                    ) : (
+                      <section className="space-y-3 rounded-lg border border-primary/20 bg-primary/[0.04] p-4">
+                        <div>
+                          <h3 className="text-sm font-semibold">Novo cadastro</h3>
+                          <p className="mt-1 text-xs text-muted-foreground">
+                            Nome e telefone são necessários para continuar. E-mail e aniversário são opcionais.
+                          </p>
+                        </div>
+                        <div className="grid gap-3 sm:grid-cols-2">
+                          <label className="grid gap-1 text-xs font-medium sm:col-span-2">
+                            Nome completo *
+                            <Input
+                              autoFocus
+                              value={inlineClientName}
+                              onChange={(event) => setInlineClientName(event.target.value)}
+                              placeholder="Nome e sobrenome"
+                            />
+                          </label>
+                          <label className="grid gap-1 text-xs font-medium">
+                            Telefone *
+                            <Input
+                              type="tel"
+                              inputMode="tel"
+                              value={inlineClientPhone}
+                              onChange={(event) => setInlineClientPhone(event.target.value)}
+                              placeholder="(11) 99999-9999"
+                            />
+                          </label>
+                          <label className="grid gap-1 text-xs font-medium">
+                            E-mail <span className="font-normal text-muted-foreground">opcional</span>
+                            <Input
+                              type="email"
+                              value={inlineClientEmail}
+                              onChange={(event) => setInlineClientEmail(event.target.value)}
+                              placeholder="cliente@email.com"
+                            />
+                          </label>
+                          <label className="grid gap-1 text-xs font-medium">
+                            Aniversário <span className="font-normal text-muted-foreground">opcional</span>
+                            <Input
+                              type="date"
+                              value={inlineClientBirthday}
+                              onChange={(event) => setInlineClientBirthday(event.target.value)}
+                            />
+                          </label>
+                        </div>
+                        {inlineClientError && (
+                          <p className="text-xs text-destructive" role="alert">
+                            {inlineClientError}
+                          </p>
+                        )}
+                        <div className="flex flex-wrap justify-end gap-2">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            onClick={() => {
+                              setInlineClientFormOpen(false);
+                              setInlineClientError("");
+                            }}
+                          >
+                            Cancelar
+                          </Button>
+                          <Button type="button" onClick={registerInlineClient}>
+                            <Plus /> Cadastrar e continuar
+                          </Button>
+                        </div>
+                      </section>
+                    )}
+                  </div>
+                )}
                 <div className="field full">
                   <span>Serviços da comanda *</span>
                   <div className="service-calculator">
