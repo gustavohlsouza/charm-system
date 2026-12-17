@@ -95,8 +95,18 @@ export function AgendaPage({ initialDate }: { initialDate?: string }) {
     ...visibleAppointments.map((a) => Math.floor(minutes(a.time) / 60)),
   );
   const endHour = Math.max(
-    19,
+    20,
     ...visibleAppointments.map((a) => Math.ceil((minutes(a.time) + a.duration) / 60)),
+  );
+  const halfHourSlots = Array.from(
+    { length: (endHour - startHour) * 2 },
+    (_, index) => {
+      const slotMinutes = startHour * 60 + index * 30;
+      return {
+        index,
+        time: `${String(Math.floor(slotMinutes / 60)).padStart(2, "0")}:${String(slotMinutes % 60).padStart(2, "0")}`,
+      };
+    },
   );
   const first = new Date(current.getFullYear(), current.getMonth(), 1);
   const monthStart = new Date(first);
@@ -351,9 +361,9 @@ export function AgendaPage({ initialDate }: { initialDate?: string }) {
             }}
           >
             <div className="time-axis">
-              {Array.from({ length: endHour - startHour }, (_, i) => (
-                <div key={i} className="time-label">
-                  {String(i + startHour).padStart(2, "0")}:00
+              {halfHourSlots.map((slot) => (
+                <div key={slot.time} className="time-label">
+                  {slot.time}
                 </div>
               ))}
             </div>
@@ -369,26 +379,25 @@ export function AgendaPage({ initialDate }: { initialDate?: string }) {
                       style={{ height: (endHour - startHour) * 80 }}
                       aria-label={`Agenda de ${p.name}`}
                     >
-                      {Array.from({ length: endHour - startHour }, (_, index) => {
-                        const hour = startHour + index;
-                        return (
-                          <button
-                            key={hour}
-                            type="button"
-                            className="time-slot"
-                            style={{ top: index * 80 }}
-                            aria-label={`Agendar com ${p.name} às ${String(hour).padStart(2, "0")}:00`}
-                            onClick={() =>
-                              openEditor({
-                                kind: "appointment",
-                                date: day,
-                                time: `${String(hour).padStart(2, "0")}:00`,
-                                professionalId: p.id,
-                              })
-                            }
-                          />
-                        );
-                      })}
+                      {halfHourSlots.map(({ index, time }) => (
+                        <button
+                          key={time}
+                          type="button"
+                          className="time-slot"
+                          style={{ top: index * 40 }}
+                          aria-label={`Agendar com ${p.name} às ${time}`}
+                          onClick={() =>
+                            openEditor({
+                              kind: "appointment",
+                              date: day,
+                              time,
+                              professionalId: p.id,
+                            })
+                          }
+                        >
+                          <span className="time-slot-label">{time}</span>
+                        </button>
+                      ))}
                       {appointments.map((a) => {
                         const position = layout.get(a.id);
                         return (
@@ -417,25 +426,24 @@ export function AgendaPage({ initialDate }: { initialDate?: string }) {
                     className="timeline-column"
                     style={{ height: (endHour - startHour) * 80 }}
                   >
-                    {Array.from({ length: endHour - startHour }, (_, index) => {
-                      const hour = startHour + index;
-                      return (
-                        <button
-                          key={hour}
-                          type="button"
-                          className="time-slot"
-                          style={{ top: index * 80 }}
-                          aria-label={`Agendar em ${dateLabel(d)} às ${String(hour).padStart(2, "0")}:00`}
-                          onClick={() =>
-                            openEditor({
-                              kind: "appointment",
-                              date: d,
-                              time: `${String(hour).padStart(2, "0")}:00`,
-                            })
-                          }
-                        />
-                      );
-                    })}
+                    {halfHourSlots.map(({ index, time }) => (
+                      <button
+                        key={time}
+                        type="button"
+                        className="time-slot"
+                        style={{ top: index * 40 }}
+                        aria-label={`Agendar em ${dateLabel(d)} às ${time}`}
+                        onClick={() =>
+                          openEditor({
+                            kind: "appointment",
+                            date: d,
+                            time,
+                          })
+                        }
+                      >
+                        <span className="time-slot-label">{time}</span>
+                      </button>
+                    ))}
                     {appointments.map((a) => {
                       const position = layout.get(a.id);
                       return (
