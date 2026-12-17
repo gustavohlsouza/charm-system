@@ -11,6 +11,7 @@ import {
   Package,
   Printer,
   Search,
+  LockKeyhole,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -97,7 +98,11 @@ export function EntityEditor() {
           editor?.kind === "appointment" ? "command-dialog" : "dialog-scroll max-w-[570px]"
         }
       >
-        {editor?.kind === "appointment" && groupedAppointments.length > 1 ? (
+        {editor?.kind === "appointment" &&
+        selectedAppointment?.status === "concluido" &&
+        (editor.forceSingle || groupedAppointments.length <= 1) ? (
+          <CompletedAppointmentView appointment={selectedAppointment} />
+        ) : editor?.kind === "appointment" && groupedAppointments.length > 1 ? (
           <GroupCommandForm appointments={groupedAppointments} />
         ) : (
           editor && <EditorForm key={`${editor.kind}-${editor.id ?? "new"}`} editor={editor} />
@@ -117,6 +122,86 @@ function findClientDayAppointments(appointments: Appointment[], selected: Appoin
     .sort((a, b) => a.time.localeCompare(b.time));
   return result;
 }
+
+function CompletedAppointmentView({ appointment }: { appointment: Appointment }) {
+  const { data, closeEditor } = useCharm();
+  const client = data.clients.find((item) => item.id === appointment.clientId);
+  const professional = data.professionals.find((item) => item.id === appointment.professionalId);
+  const services = appointmentServiceIds(appointment).map((serviceId, index) => ({
+    name: data.services.find((item) => item.id === serviceId)?.name ?? "Serviço",
+    price:
+      appointment.servicePrices?.[index] ??
+      data.services.find((item) => item.id === serviceId)?.price ??
+      0,
+  }));
+  const products = (appointment.products ?? []).map((item) => ({
+    name: data.products.find((product) => product.id === item.productId)?.name ?? "Produto",
+    quantity: item.quantity,
+    price: item.quantity * item.unitPrice,
+  }));
+  const totalPaid = (appointment.payments ?? []).reduce((sum, payment) => sum + payment.amount, 0);
+
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>Atendimento finalizado</DialogTitle>
+        <DialogDescription>
+          {client?.name ?? "Cliente"} · {dateLabel(appointment.date)} às {appointment.time}
+        </DialogDescription>
+      </DialogHeader>
+      <div className="space-y-4 p-4">
+        <div
+          role="status"
+          className="flex items-start gap-3 rounded-lg border border-border bg-muted/40 p-3 text-sm"
+        >
+          <LockKeyhole className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+          <p className="text-muted-foreground">
+            Este atendimento já foi finalizado. Serviços, valores e horário estão bloqueados para edição.
+          </p>
+        </div>
+        <div className="grid gap-3 rounded-lg border p-3 text-sm sm:grid-cols-3">
+          <div>
+            <p className="text-xs text-muted-foreground">Profissional</p>
+            <p className="mt-1 font-medium">{professional?.name ?? "Profissional"}</p>
+          </div>
+          <div>
+            <p className="text-xs text-muted-foreground">Horário</p>
+            <p className="mt-1 font-medium">{appointment.time} · {appointment.duration} min</p>
+          </div>
+          <div>
+            <p className="text-xs text-muted-foreground">Situação</p>
+            <p className="mt-1 font-medium">{statusLabels[appointment.status]}</p>
+          </div>
+        </div>
+        <div className="overflow-hidden rounded-lg border">
+          <div className="border-b bg-muted/30 px-3 py-2 text-xs font-semibold">Itens da comanda</div>
+          {[...services.map((item) => ({ ...item, quantity: 1 })), ...products].map((item, index) => (
+            <div key={`${item.name}-${index}`} className="flex justify-between gap-3 border-b px-3 py-3 text-sm last:border-0">
+              <span>{item.name}{item.quantity > 1 ? ` × ${item.quantity}` : ""}</span>
+              <span className="shrink-0 tabular-nums">{money(item.price)}</span>
+            </div>
+          ))}
+          <div className="flex justify-between border-t bg-muted/20 px-3 py-3 text-sm font-semibold">
+            <span>Total</span>
+            <span>{money(appointment.price)}</span>
+          </div>
+          <div className="flex justify-between border-t px-3 py-2 text-xs text-muted-foreground">
+            <span>Recebido</span>
+            <span>{money(totalPaid)}</span>
+          </div>
+          <div className="flex justify-between px-3 pb-3 text-xs text-muted-foreground">
+            <span>Saldo</span>
+            <span>{money(Math.max(0, appointment.price - totalPaid))}</span>
+          </div>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={closeEditor}>Fechar</Button>
+        </DialogFooter>
+      </div>
+    </>
+  );
+}
+
 function ClientProfileNotice({ client, onEdit }: { client?: Client; onEdit: () => void }) {
   if (!client) return null;
   const missing: string[] = [];
@@ -169,6 +254,7 @@ function GroupCommandForm({ appointments }: { appointments: Appointment[] }) {
   const balanceDue = Math.max(0, total - totalPaid);
   const changeDue = Math.max(0, totalPaid - total);
   const allCompleted = appointments.every((item) => item.status === "concluido");
+  const hasCompleted = appointments.some((item) => item.status === "concluido");
   const stockRequirements = new Map<string, number>();
   for (const appointment of appointments) {
     if (appointment.status === "concluido" && appointment.stockProcessed) continue;
@@ -320,6 +406,17 @@ function GroupCommandForm({ appointments }: { appointments: Appointment[] }) {
           {appointments.length} atendimentos no dia · {appointments.map((item) => item.time).join(", ")}
         </DialogDescription>
       </DialogHeader>
+      {hasCompleted && (
+        <div
+          role="status"
+          className="mx-4 mt-3 flex items-start gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs leading-relaxed text-muted-foreground"
+        >
+          <LockKeyhole className="mt-0.5 size-3.5 shrink-0" />
+          {allCompleted
+            ? "Todos os atendimentos desta comanda foram finalizados; seus serviços, valores e horários não podem mais ser alterados."
+            : "Atendimentos já finalizados ficam bloqueados para edição. Os demais ainda podem ser ajustados."}
+        </div>
+      )}
       {client && (
         <ClientProfileNotice
           client={client}
@@ -371,8 +468,13 @@ function GroupCommandForm({ appointments }: { appointments: Appointment[] }) {
                       <td>{appointment.time}</td>
                       <td className="text-right font-medium">{money(appointment.price)}</td>
                       <td>
-                        <Button size="sm" variant="ghost" onClick={() => openEditor({ kind: "appointment", id: appointment.id, forceSingle: true })}>
-                          Individual
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          disabled={appointment.status === "concluido"}
+                          onClick={() => openEditor({ kind: "appointment", id: appointment.id, forceSingle: true })}
+                        >
+                          {appointment.status === "concluido" ? "Finalizado" : "Individual"}
                         </Button>
                       </td>
                     </tr>
