@@ -1863,7 +1863,10 @@ function EditorForm({ editor }: { editor: EditorState }) {
                   </div>
                 </div>
               </Field>
-              <Field label="Disponibilidade semanal" full>
+              <Field label="Dias disponíveis e jornada de referência" full>
+                <p className="mb-3 text-xs leading-relaxed text-muted-foreground">
+                  Início, fim e pausa são apenas referências e não limitam os horários marcados. A agenda respeita os dias selecionados e as folgas cadastradas.
+                </p>
                 <div className="flex flex-wrap gap-3">
                   {["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"].map((day, index) => (
                     <label key={day} className="flex min-h-11 items-center gap-2 text-sm">
