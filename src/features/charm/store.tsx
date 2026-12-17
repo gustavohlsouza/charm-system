@@ -396,7 +396,7 @@ export function CharmProvider({ children }: { children: ReactNode }) {
     if (conflict?.id === "outside-availability") {
       return {
         kind: "error",
-        message: "Este horário está fora da disponibilidade cadastrada para a profissional.",
+        message: "Este dia não está marcado como disponível para a profissional.",
       };
     }
     if (conflict && !allowConflict) {
