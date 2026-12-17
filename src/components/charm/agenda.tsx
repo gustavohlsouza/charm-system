@@ -12,6 +12,7 @@ import {
   CalendarClock,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { useCharm } from "@/features/charm/store";
 import { useAuth } from "@/features/charm/auth-context";
 import {
@@ -133,6 +134,17 @@ export function AgendaPage({ initialDate }: { initialDate?: string }) {
           <Button variant="outline" size="sm" onClick={() => setSelected(today)}>
             Hoje
           </Button>
+          <label className="flex items-center gap-2 rounded-md border bg-background px-2 text-xs text-muted-foreground">
+            <CalendarDays className="size-4" />
+            <span className="sr-only">Escolher data da agenda</span>
+            <Input
+              type="date"
+              value={day}
+              aria-label="Escolher data da agenda"
+              className="h-9 w-[145px] border-0 bg-transparent px-0 text-xs shadow-none"
+              onChange={(event) => setSelected(event.target.value)}
+            />
+          </label>
           <Button
             variant="ghost"
             size="icon"
@@ -167,6 +179,35 @@ export function AgendaPage({ initialDate }: { initialDate?: string }) {
           ))}
         </div>
       </div>
+      {view === "day" && (
+        <div className="mb-4 overflow-x-auto rounded-xl border border-border/70 bg-card p-2">
+          <div className="grid min-w-[560px] grid-cols-7 gap-1">
+            {weekDays.map((date) => {
+              const count = filtered.filter((item) => item.date === date).length;
+              const isSelected = date === day;
+              return (
+                <Button
+                  key={date}
+                  type="button"
+                  variant={isSelected ? "secondary" : "ghost"}
+                  aria-pressed={isSelected}
+                  aria-label={`${dateLabel(date, { weekday: "long", day: "numeric", month: "long" })}, ${count} agendamentos`}
+                  className={`h-auto min-h-[68px] flex-col gap-1 px-2 py-2 ${isSelected ? "ring-1 ring-primary/30" : ""}`}
+                  onClick={() => setSelected(date)}
+                >
+                  <span className="text-[10px] capitalize text-muted-foreground">
+                    {dateLabel(date, { weekday: "short" })}
+                  </span>
+                  <span className="text-lg leading-none">{parseDay(date).getDate()}</span>
+                  <span className="text-[9px] text-muted-foreground">
+                    {count ? `${count} ${count === 1 ? "agenda" : "agendas"}` : "livre"}
+                  </span>
+                </Button>
+              );
+            })}
+          </div>
+        </div>
+      )}
       <div className="filter-bar">
         {!isProfessional && (
           <select
