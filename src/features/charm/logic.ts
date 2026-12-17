@@ -188,7 +188,10 @@ export function availableAppointmentSlots(
           time: `${String(Math.floor(starts / 60)).padStart(2, "0")}:${String(starts % 60).padStart(2, "0")}`,
         });
     }
-    return slots;
+    const preferredStart = minutes(schedule.start);
+    return slots.sort(
+      (a, b) => Math.abs(minutes(a.time) - preferredStart) - Math.abs(minutes(b.time) - preferredStart),
+    );
   });
 }
 export function professionalCommissionRate(professional: Professional, serviceId: string) {
