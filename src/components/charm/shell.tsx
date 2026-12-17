@@ -69,8 +69,25 @@ export function AppShell({ children }: { children: ReactNode }) {
     window.addEventListener("keydown", onShortcut);
     return () => window.removeEventListener("keydown", onShortcut);
   }, []);
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMobileOpen(false);
+    };
+    window.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [mobileOpen]);
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const visibleNav = navItems.filter((item) => can(item.permission));
+  const mobileNavOrder = ["/agenda", "/", "/clientes"];
+  const mobilePrimaryNav = visibleNav
+    .filter((item) => mobileNavOrder.includes(item.to))
+    .sort((a, b) => mobileNavOrder.indexOf(a.to) - mobileNavOrder.indexOf(b.to));
   const active = visibleNav.find((item) => item.to === pathname);
   const q = normalized(searchQuery.trim());
   const searchResults = q
@@ -334,6 +351,24 @@ export function AppShell({ children }: { children: ReactNode }) {
             </span>
           </footer>
         </main>
+        <nav className="mobile-bottom-nav md:hidden" aria-label="Atalhos principais">
+          {mobilePrimaryNav.map((item) => (
+            <Link
+              key={item.to}
+              to={item.to}
+              aria-current={pathname === item.to ? "page" : undefined}
+              className={pathname === item.to ? "active" : ""}
+              onClick={() => setMobileOpen(false)}
+            >
+              <item.icon />
+              <span>{item.label}</span>
+            </Link>
+          ))}
+          <Button type="button" variant="ghost" onClick={() => setMobileOpen(true)}>
+            <Menu />
+            <span>Mais</span>
+          </Button>
+        </nav>
       </div>
       <EntityEditor />
       <ConfirmationDialog />
