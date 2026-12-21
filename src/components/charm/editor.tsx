@@ -603,6 +603,7 @@ function GroupCommandForm({ appointments }: { appointments: Appointment[] }) {
   );
 }
 function EditorForm({ editor }: { editor: EditorState }) {
+  const { waitForSync } = useCharm();
   const { data, today, update, closeEditor, saveAppointment, changeStatus, confirm, openEditor } = useCharm();
   const appointment = data.appointments.find((a) => a.id === editor.id);
   const client = data.clients.find((c) => c.id === editor.id);
@@ -610,6 +611,7 @@ function EditorForm({ editor }: { editor: EditorState }) {
   const service = data.services.find((s) => s.id === editor.id);
   const transaction = data.transactions.find((t) => t.id === editor.id);
   const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
   const [defaultCommission, setDefaultCommission] = useState(professional?.commission ?? 30);
   const [commissionSearch, setCommissionSearch] = useState("");
   const [commissionCategory, setCommissionCategory] = useState<ServiceCategory | "all">("all");
@@ -755,8 +757,9 @@ function EditorForm({ editor }: { editor: EditorState }) {
   const [type, setType] = useState<"entrada" | "despesa">(transaction?.type ?? "entrada");
   const [category, setCategory] = useState(transaction?.category ?? "Serviços");
   const originalStatus = appointment?.status;
-  const submit = (event: FormEvent<HTMLFormElement>) => {
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (saving) return;
     setError("");
     const submitIntent = (event.nativeEvent as SubmitEvent).submitter?.getAttribute("value");
     const forceOverlap = submitIntent === "force-overlap";
@@ -1062,7 +1065,13 @@ function EditorForm({ editor }: { editor: EditorState }) {
         "Lançamento salvo com sucesso.",
       );
     }
-    if (success) closeEditor();
+    if (success) {
+      setSaving(true);
+      const confirmed = await waitForSync();
+      setSaving(false);
+      if (confirmed) closeEditor();
+      else setError("As alterações não foram confirmadas. Revise os dados e tente salvar novamente.");
+    }
   };
   return (
     <>
@@ -2436,8 +2445,8 @@ function EditorForm({ editor }: { editor: EditorState }) {
               </Button>
             </>
           ) : (
-            <Button type="submit">
-              <Save /> Salvar {titles[editor.kind]}
+              <Button type="submit" disabled={saving}>
+                <Save /> {saving ? "Salvando…" : `Salvar ${titles[editor.kind]}`}
             </Button>
           )}
         </DialogFooter>
