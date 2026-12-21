@@ -207,6 +207,11 @@ const schema = z.object({
         actor: z.string(),
         action: z.string(),
         areas: z.array(z.string()),
+        details: z.object({
+          role: z.string(), area: z.string(), operation: z.enum(["created", "updated", "removed"]),
+          subject: z.string(), reference: z.string().optional(),
+          changes: z.array(z.object({ field: z.string(), before: z.string(), after: z.string() })),
+        }).optional(),
       }),
     )
     .default([]),

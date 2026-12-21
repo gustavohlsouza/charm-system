@@ -20,6 +20,7 @@ import {
   ArrowUpRight,
   Search,
   ClipboardCheck,
+  History,
   UserCog,
   LogOut,
 } from "lucide-react";
@@ -197,6 +198,11 @@ export function AppShell({ children }: { children: ReactNode }) {
               {(!collapsed || mobileOpen) && <span>{item.label}</span>}
             </Link>
           ))}
+          {currentMembership?.role === "manager" && <Link to="/historico"
+            className={`nav-link ${pathname === "/historico" ? "active" : ""}`}
+            title="Histórico de alterações" onClick={() => setMobileOpen(false)}>
+            <History />{(!collapsed || mobileOpen) && <span>Histórico</span>}
+          </Link>}
           {showCommissions && <Link to="/comissoes"
             className={`nav-link commission-nav-link ${pathname === "/comissoes" ? "active" : ""}`}
             title="Comissões" onClick={() => setMobileOpen(false)}>
@@ -260,7 +266,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             </Button>
             <span className="hidden lg:inline">Meu salão</span>
             <ChevronRight className="hidden size-3 lg:block" />
-            <span className="text-foreground">{pathname === "/comissoes" ? "Comissões" : active?.label ?? "Charm"}</span>
+            <span className="text-foreground">{pathname === "/comissoes" ? "Comissões" : pathname === "/historico" ? "Histórico" : active?.label ?? "Charm"}</span>
           </div>
           <div className={`global-search ${searchFocused ? "focused" : ""}`}>
             <Search className="global-search-icon" size={16} />
