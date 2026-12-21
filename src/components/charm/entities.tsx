@@ -20,8 +20,9 @@ import {
   DialogHeader,
 } from "@/components/ui/dialog";
 import { useCharm } from "@/features/charm/store";
+import { useAuth } from "@/features/charm/auth-context";
 import { ClientImportControl } from "./client-import";
-import { money, dateLabel, normalized, appointmentServiceNames } from "@/features/charm/logic";
+import { money, dateLabel, normalized, appointmentServiceNames, professionalCommissionRate } from "@/features/charm/logic";
 import {
   PageHeading,
   Panel,
@@ -456,6 +457,9 @@ export function TeamPage() {
 }
 export function ServicesPage() {
   const { data, openEditor, update, confirm } = useCharm();
+  const { currentMembership } = useAuth();
+  const isProfessional = currentMembership?.role === "professional";
+  const currentProfessional = data.professionals.find((person) => person.id === currentMembership?.professional_id);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("all");
   const [active, setActive] = useState("all");
@@ -492,12 +496,12 @@ export function ServicesPage() {
       <PageHeading
         title="Serviços"
         subtitle="Seu menu de cuidados, pensado para cada necessidade."
-        action={
+        action={!isProfessional && (
           <Button onClick={() => openEditor({ kind: "service" })}>
             <Plus />
             Novo serviço
           </Button>
-        }
+        )}
       />
       <div className="filter-bar">
         <SearchField value={query} onChange={setQuery} placeholder="Buscar serviço" />
@@ -530,7 +534,7 @@ export function ServicesPage() {
               <span className={`stat-icon color-${s.color}`}>
                 <Scissors />
               </span>
-              <div className="flex">
+              {!isProfessional && <div className="flex">
                 <IconButton
                   label={`Editar ${s.name}`}
                   onClick={() => openEditor({ kind: "service", id: s.id })}
@@ -543,10 +547,15 @@ export function ServicesPage() {
                 >
                   <Power />
                 </IconButton>
-              </div>
+              </div>}
             </div>
             <p className="eyebrow mt-5">{s.category}</p>
             <h2 className="mt-2 text-base font-medium">{s.name}</h2>
+            {isProfessional && <p className="mt-2 text-sm font-medium text-primary">
+              {currentProfessional
+                ? `Sua comissão · ${professionalCommissionRate(currentProfessional, s.id)}%`
+                : "Perfil profissional não vinculado"}
+            </p>}
             <div className="mt-5 flex items-center justify-between border-t pt-4">
               <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
                 <Clock className="size-3.5" />

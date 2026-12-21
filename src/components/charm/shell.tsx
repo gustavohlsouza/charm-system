@@ -35,7 +35,6 @@ import { useCharm } from "@/features/charm/store";
 import { useAuth } from "@/features/charm/auth-context";
 import { appointmentServiceNames, dateLabel, normalized } from "@/features/charm/logic";
 import { WebActivityBell } from "./activity-bell";
-import { CommissionDetails } from "./commission-details";
 import { EntityEditor, ConfirmationDialog } from "./editor";
 const navItems = [
   { label: "Visão geral", to: "/", icon: LayoutDashboard, permission: "dashboard" },
@@ -57,7 +56,6 @@ export function AppShell({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [commissionsOpen, setCommissionsOpen] = useState(false);
   const [help, setHelp] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchFocused, setSearchFocused] = useState(false);
@@ -199,10 +197,11 @@ export function AppShell({ children }: { children: ReactNode }) {
               {(!collapsed || mobileOpen) && <span>{item.label}</span>}
             </Link>
           ))}
-          {showCommissions && <button type="button" className="nav-link commission-nav-link"
-            title="Comissões" onClick={() => { setMobileOpen(false); setCommissionsOpen(true); }}>
+          {showCommissions && <Link to="/comissoes"
+            className={`nav-link commission-nav-link ${pathname === "/comissoes" ? "active" : ""}`}
+            title="Comissões" onClick={() => setMobileOpen(false)}>
             <BadgePercent />{(!collapsed || mobileOpen) && <span>Comissões</span>}
-          </button>}
+          </Link>}
         </nav>
         <div className="sidebar-footer">
           {!collapsed && (
@@ -261,7 +260,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             </Button>
             <span className="hidden lg:inline">Meu salão</span>
             <ChevronRight className="hidden size-3 lg:block" />
-            <span className="text-foreground">{active?.label ?? "Charm"}</span>
+            <span className="text-foreground">{pathname === "/comissoes" ? "Comissões" : active?.label ?? "Charm"}</span>
           </div>
           <div className={`global-search ${searchFocused ? "focused" : ""}`}>
             <Search className="global-search-icon" size={16} />
@@ -374,16 +373,14 @@ export function AppShell({ children }: { children: ReactNode }) {
               <span>{item.label}</span>
             </Link>
           ))}
-          {showCommissions && <Button type="button" variant="ghost" onClick={() => setCommissionsOpen(true)}>
-            <BadgePercent /><span>Comissões</span>
-          </Button>}
+          {showCommissions && <Link to="/comissoes" className={pathname === "/comissoes" ? "active" : ""}
+            onClick={() => setMobileOpen(false)}><BadgePercent /><span>Comissões</span></Link>}
           <Button type="button" variant="ghost" onClick={() => setMobileOpen(true)}>
             <Menu />
             <span>Mais</span>
           </Button>
         </nav>
       </div>
-      {showCommissions && <CommissionDetails open={commissionsOpen} onOpenChange={setCommissionsOpen} />}
       <EntityEditor />
       <ConfirmationDialog />
       <Dialog open={help} onOpenChange={setHelp}>
