@@ -118,21 +118,6 @@ html[data-native-app="android"] body {
   }
   html[data-native-app="android"] .android-agenda-empty { padding: 18px 14px; }
   html[data-native-app="android"] .android-agenda-empty p { margin-bottom: 12px; color: var(--muted-foreground); }
-  html[data-native-app="android"] .command-dialog {
-    top: 0 !important;
-    left: 0 !important;
-    transform: none !important;
-    translate: none !important;
-    width: 100vw !important;
-    height: 100dvh !important;
-    max-height: 100dvh !important;
-    border-radius: 0;
-  }
-  html[data-native-app="android"] input,
-  html[data-native-app="android"] textarea,
-  html[data-native-app="android"] select {
-    scroll-margin-block: 80px;
-  }
 
   html[data-native-app="android"] [role="dialog"] {
     max-height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 20px);
