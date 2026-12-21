@@ -1,19 +1,9 @@
-.commission-dialog {
-  width: min(760px, calc(100vw - 24px)) !important;
-  max-width: none !important;
-  max-height: min(90dvh, 900px);
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  gap: 14px;
-}
-.commission-content {
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
+.commission-page .commission-content {
   display: grid;
-  gap: 14px;
-  padding-right: 3px;
+  gap: 18px;
+}
+.commission-page .commission-totals > div {
+  padding: 16px;
 }
 .commission-filters, .commission-list-tools {
   display: flex;
@@ -78,6 +68,5 @@
 .commission-nav-link { width: calc(100% - 18px); text-align: left; }
 .app-sidebar > nav { min-height: 0; overflow-y: auto; }
 @media (max-width: 767px) {
-  .commission-dialog { padding: 16px !important; max-height: 92dvh; }
   .commission-totals > div { padding: 9px 7px; }
 }

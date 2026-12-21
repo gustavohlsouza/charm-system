@@ -1,15 +1,15 @@
 import { useMemo, useState } from "react";
 import "./commission-details.css";
 import { DateInput } from "./date-input";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { PageHeading } from "./shared";
 import { useAuth } from "@/features/charm/auth-context";
 import { useCharm } from "@/features/charm/store";
 import {
   appointmentCommission, appointmentCommissionBreakdown, commissionLedger, dateLabel, money, monthRange, normalized,
 } from "@/features/charm/logic";
 
-export function CommissionDetails({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
-  const { data, today } = useCharm();
+export function CommissionDetails() {
+  const { data, today, can } = useCharm();
   const { currentMembership } = useAuth();
   const range = monthRange(today);
   const [start, setStart] = useState(range.start);
@@ -40,12 +40,11 @@ export function CommissionDetails({ open, onOpenChange }: { open: boolean; onOpe
     return { earned: sum.earned + entry.earned, paid: sum.paid + entry.paid, balance: sum.balance + entry.balance };
   }, { earned: 0, paid: 0, balance: 0 }), [data, start, end, selected]);
 
-  return <Dialog open={open} onOpenChange={onOpenChange}>
-    <DialogContent className="commission-dialog">
-      <DialogHeader>
-        <DialogTitle>Comissões</DialogTitle>
-        <DialogDescription>Veja quanto cada atendimento gerou e o cálculo por serviço.</DialogDescription>
-      </DialogHeader>
+  if (!professional && !can("reports") && !can("finance")) {
+    return <p>Comissões indisponíveis para este perfil.</p>;
+  }
+  return <div className="commission-page">
+      <PageHeading title="Comissões" subtitle="Veja quanto cada atendimento gerou e o cálculo por serviço." />
       <div className="commission-content">
         <div className="commission-filters">
           <label>De <DateInput value={start} onChange={(event) => setStart(event.target.value)} /></label>
@@ -90,6 +89,5 @@ export function CommissionDetails({ open, onOpenChange }: { open: boolean; onOpe
           })}
         </div>
       </div>
-    </DialogContent>
-  </Dialog>;
+  </div>;
 }
