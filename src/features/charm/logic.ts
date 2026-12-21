@@ -199,6 +199,7 @@ export function professionalCommissionRate(professional: Professional, serviceId
   return serviceRate > 0 ? serviceRate : professional.commission;
 }
 export function appointmentCommissionBreakdown(appointment: Appointment, data: CharmData) {
+  if (appointment.status === "concluido" && appointment.commissionLines) return appointment.commissionLines;
   const serviceIds = appointmentServiceIds(appointment);
   const catalogValues = serviceIds.map((id) => data.services.find((service) => service.id === id)?.price ?? 0);
   let values = appointment.servicePrices ?? catalogValues;
@@ -235,6 +236,8 @@ export function appointmentCommissionBreakdown(appointment: Appointment, data: C
   });
 }
 export function appointmentCommission(appointment: Appointment, data: CharmData) {
+  if (appointment.status === "concluido" && appointment.commissionLines)
+    return appointment.commissionLines.reduce((sum, line) => sum + line.commission, 0);
   const professional = data.professionals.find((item) => item.id === appointment.professionalId);
   if (!professional) return 0;
   // Preserve historical positive snapshots; recompute zero snapshots using current configured rates.
@@ -411,6 +414,7 @@ export function completeAppointment(data: CharmData, id: string, createIncome: b
             status: "concluido",
             stockProcessed: true,
             serviceUsage: usage,
+            commissionLines: appointment.commissionLines ?? appointmentCommissionBreakdown(appointment, data),
             commissionAmount:
               appointment.commissionAmount ?? appointmentCommission(appointment, data),
             financialProcessed: createIncome || item.financialProcessed === true,
