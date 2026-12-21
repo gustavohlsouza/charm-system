@@ -35,7 +35,7 @@ const fields: Record<string, string> = {
   price: "Valor", duration: "Duração", date: "Data", time: "Horário", status: "Situação",
   clientId: "Cliente", professionalId: "Profissional", serviceId: "Serviço",
   serviceIds: "Serviços", servicePrices: "Valores dos serviços", products: "Produtos",
-  discount: "Desconto", surcharge: "Acréscimo", payments: "Pagamentos",
+  discount: "Desconto", discountReason: "Motivo do desconto", surcharge: "Acréscimo", payments: "Pagamentos",
   commissionAmount: "Comissão", commission: "Comissão padrão", commissionByService: "Comissões por serviço",
   amount: "Valor", type: "Tipo", description: "Descrição", payment: "Forma de pagamento",
   quantity: "Quantidade", minimum: "Estoque mínimo", cost: "Custo", unitCost: "Custo unitário",
@@ -47,10 +47,12 @@ const fields: Record<string, string> = {
   allergies: "Alergias", preferences: "Preferências", colorFormula: "Fórmula",
   address: "Endereço", tagline: "Descrição do salão", availability: "Disponibilidade",
   productUsage: "Consumo de produtos", note: "Observação", color: "Cor",
+  monthlyGoal: "Meta mensal", professionalGoals: "Metas individuais", dueDate: "Vencimento",
+  income: "Entradas", expenses: "Despesas", commissions: "Comissões", pending: "Pendências",
   receiptIssuedAt: "Emissão do recibo", financialProcessed: "Processamento financeiro",
 };
 const privateFields = new Set(["phone", "email", "birthday", "notes", "allergies", "preferences", "colorFormula", "address"]);
-const currencyFields = new Set(["price", "discount", "surcharge", "commissionAmount", "amount", "cost", "unitCost", "total", "openingBalance", "closingBalance"]);
+const currencyFields = new Set(["price", "discount", "surcharge", "commissionAmount", "amount", "cost", "unitCost", "total", "openingBalance", "closingBalance", "monthlyGoal", "income", "expenses", "commissions", "pending"]);
 const currency = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 type Row = Record<string, unknown>;
 const asRow = (value: unknown): Row => value && typeof value === "object" && !Array.isArray(value) ? value as Row : {};
@@ -70,6 +72,8 @@ function format(key: string, value: unknown, data: CharmData, row: Row): string 
   if (typeof value === "boolean") return value ? "Sim" : "Não";
   if (typeof value === "number") return currencyFields.has(key) ? currency(value)
     : key === "commission" ? `${value}%` : key === "duration" ? `${value} min` : String(value);
+  if (key === "professionalGoals") return Object.entries(asRow(value)).map(([id, amount]) =>
+    `${nameFor("professionalId", id, data)}: ${currency(Number(amount))}`).join(", ") || "—";
   if (key === "commissionByService") return Object.entries(asRow(value)).map(([id, rate]) =>
     `${nameFor("serviceId", id, data)}: ${rate}%`).join(", ") || "Padrão";
   if (Array.isArray(value)) {
@@ -126,6 +130,20 @@ export function buildHistory(previous: CharmData, next: CharmData, actor: string
       const a = before.get(id), b = after.get(id);
       if (equal(a, b)) continue;
       add(area, !a ? "created" : !b ? "removed" : "updated", a ?? {}, b ?? {});
+    }
+  }
+  const oldManagement = previous.management, newManagement = next.management;
+  if (!equal(oldManagement?.monthlyGoal ?? 0, newManagement?.monthlyGoal ?? 0) ||
+      !equal(oldManagement?.professionalGoals ?? {}, newManagement?.professionalGoals ?? {})) {
+    add("Gestão", "updated", { name: "Metas", monthlyGoal: oldManagement?.monthlyGoal ?? 0, professionalGoals: oldManagement?.professionalGoals ?? {} },
+      { name: "Metas", monthlyGoal: newManagement?.monthlyGoal ?? 0, professionalGoals: newManagement?.professionalGoals ?? {} });
+  }
+  for (const section of ["plans", "closings"] as const) {
+    const before = new Map((oldManagement?.[section] ?? []).map((v) => [v.id, asRow(v)]));
+    const after = new Map((newManagement?.[section] ?? []).map((v) => [v.id, asRow(v)]));
+    for (const id of new Set([...before.keys(), ...after.keys()])) {
+      const a = before.get(id), b = after.get(id);
+      if (!equal(a,b)) add("Gestão", !a ? "created" : !b ? "removed" : "updated", a ?? {}, b ?? {});
     }
   }
   if (!equal(previous.salon, next.salon)) add("Configurações", "updated", asRow(previous.salon), asRow(next.salon));

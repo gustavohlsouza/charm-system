@@ -97,6 +97,11 @@ export function OverviewPage() {
           </Button>
         }
       />
+      {currentMembership?.role === "manager" && <div className="mb-4">
+        <Button variant="outline" onClick={() => void navigate({ to: "/gestao" })}>
+          <TrendingUp /> Abrir central de gestão <ArrowRight />
+        </Button>
+      </div>}
       {isProfessional && !professionalId && (
         <Panel title="Perfil profissional não vinculado">
           <p className="p-4 text-sm text-muted-foreground">

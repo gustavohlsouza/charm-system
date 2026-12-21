@@ -72,6 +72,14 @@ export interface CashSession {
   status: "aberto" | "fechado";
   movements: CashMovement[];
 }
+export interface CommissionLine {
+  serviceId: string;
+  serviceName: string;
+  baseValue: number;
+  adjustedValue: number;
+  rate: number;
+  commission: number;
+}
 export interface Appointment {
   id: string;
   clientId: string;
@@ -85,6 +93,8 @@ export interface Appointment {
   stockProcessed?: boolean;
   serviceUsage?: CommandProductItem[];
   commissionAmount?: number;
+  commissionLines?: CommissionLine[];
+  discountReason?: string;
   financialProcessed?: boolean;
   receiptIssuedAt?: string;
   payments?: AppointmentPayment[];
@@ -167,7 +177,38 @@ export interface Salon {
   tagline: string;
   serviceCatalogVersion?: number;
 }
+export interface ManagementPlan {
+  id: string;
+  type: "pagar" | "receber";
+  description: string;
+  amount: number;
+  dueDate: string;
+  status: "aberto" | "quitado";
+  settledAt?: string;
+  category?: "fixa" | "variavel";
+  repeatMonthly?: boolean;
+}
+export interface DailyClosing {
+  id: string;
+  date: string;
+  savedAt: string;
+  actor: string;
+  income: number;
+  expenses: number;
+  commissions: number;
+  pending: number;
+  discounts: number;
+  completed: number;
+  payments: Record<string, number>;
+}
+export interface ManagementData {
+  monthlyGoal: number;
+  professionalGoals: Record<string, number>;
+  plans: ManagementPlan[];
+  closings: DailyClosing[];
+}
 export interface CharmData {
+  management?: ManagementData;
   clients: Client[];
   professionals: Professional[];
   services: Service[];

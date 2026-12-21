@@ -202,7 +202,7 @@ function CompletedAppointmentView({ appointment }: { appointment: Appointment })
   );
 }
 
-function ClientProfileNotice({ client, onEdit }: { client?: Client; onEdit: () => void }) {
+function ClientProfileNotice({ client, onEdit }: { client?: Client | undefined; onEdit: () => void }) {
   if (!client) return null;
   const missing: string[] = [];
   if (client.name.trim().split(/\s+/).filter(Boolean).length < 2) missing.push("sobrenome");
@@ -419,7 +419,7 @@ function GroupCommandForm({ appointments }: { appointments: Appointment[] }) {
       )}
       {client && (
         <ClientProfileNotice
-          client={client}
+          {...(client ? { client } : {})}
           onEdit={() => openEditor({ kind: "client", id: client.id })}
         />
       )}
@@ -741,6 +741,7 @@ function EditorForm({ editor }: { editor: EditorState }) {
     appointment?.products ?? [],
   );
   const [discount, setDiscount] = useState(appointment?.discount ?? 0);
+  const [discountReason, setDiscountReason] = useState(appointment?.discountReason ?? "");
   const [surcharge, setSurcharge] = useState(appointment?.surcharge ?? 0);
   const initialService = data.services.find((s) => s.id === selectedServiceIds[0]);
   const [duration, setDuration] = useState(appointment?.duration ?? initialService?.duration ?? 60);
@@ -777,6 +778,11 @@ function EditorForm({ editor }: { editor: EditorState }) {
         !text("time")
       ) {
         setError("Cadastre uma cliente, um serviço e uma profissional ativa antes de agendar.");
+        return;
+      }
+      if (discount > 0 && discount !== (appointment?.discount ?? 0) && !discountReason.trim()) {
+        setError("Informe o motivo do desconto antes de salvar.");
+        setCommandTab("items");
         return;
       }
       if (duration <= 0 || duration > 1440 || price < 0) {
@@ -832,6 +838,7 @@ function EditorForm({ editor }: { editor: EditorState }) {
           ? {}
           : { commissionAmount: appointment.commissionAmount }),
         discount,
+        ...(discountReason.trim() ? { discountReason: discountReason.trim() } : {}),
         surcharge,
         payments: payments.filter((payment) => payment.amount > 0),
         professionalId: text("professionalId"),
@@ -1529,6 +1536,10 @@ function EditorForm({ editor }: { editor: EditorState }) {
                       }}
                     />
                   </Field>
+                  {discount > 0 && <Field label="Motivo do desconto" full>
+                    <input className="form-select" value={discountReason} onChange={(e) => setDiscountReason(e.target.value)}
+                      placeholder="Informe a justificativa" />
+                  </Field>}
                   <Field label="Acréscimo (R$)">
                     <Input
                       type="number"

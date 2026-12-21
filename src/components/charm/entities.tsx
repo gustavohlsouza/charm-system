@@ -54,6 +54,12 @@ export function ClientsPage() {
   const visitDayCount = new Set(completedHistory.map((appointment) => appointment.date)).size;
   const lastVisit = completedHistory[0]?.date;
   const spent = completedHistory.reduce((sum, appointment) => sum + appointment.price, 0);
+  const favoriteServices = new Map<string, number>();
+  for (const appointment of completedHistory) {
+    for (const id of new Set(appointment.serviceIds ?? [appointment.serviceId]))
+      favoriteServices.set(id, (favoriteServices.get(id) ?? 0) + 1);
+  }
+  const favorites = [...favoriteServices].sort((a,b) => b[1]-a[1]).slice(0,3);
   return (
     <>
       <PageHeading
@@ -186,7 +192,13 @@ export function ClientsPage() {
                     : "Aniversário não informado"}
                 </p>
                 <p className="font-medium text-sage">Total gasto: {money(spent)}</p>
+                <p>{visitDayCount} dia(s) de atendimento</p>
+                {lastVisit && <p>Última visita · {dateLabel(lastVisit)}</p>}
               </div>
+              {!!favorites.length && <section className="rounded-md border p-3 text-xs">
+                <h3 className="mb-2 font-medium">Serviços mais frequentes</h3>
+                {favorites.map(([id,count]) => <p key={id}>{data.services.find((s) => s.id === id)?.name ?? "Serviço"} · {count} vez(es)</p>)}
+              </section>}
               {selected.notes && (
                 <p className="rounded-md bg-muted p-3 text-xs leading-relaxed">{selected.notes}</p>
               )}

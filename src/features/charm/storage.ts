@@ -3,6 +3,20 @@ import type { CharmData } from "./types";
 const color = z.enum(["terracotta", "sage", "rose", "gold", "blue"]);
 const id = z.string().min(1);
 const schema = z.object({
+  management: z.object({
+    monthlyGoal: z.number().nonnegative(),
+    professionalGoals: z.record(z.string(), z.number().nonnegative()),
+    plans: z.array(z.object({
+      id, type: z.enum(["pagar", "receber"]), description: z.string(), amount: z.number().positive(),
+      dueDate: z.string(), status: z.enum(["aberto", "quitado"]), settledAt: z.string().optional(),
+      category: z.enum(["fixa", "variavel"]).optional(), repeatMonthly: z.boolean().optional(),
+    })),
+    closings: z.array(z.object({
+      id, date: z.string(), savedAt: z.string(), actor: z.string(),
+      income: z.number(), expenses: z.number(), commissions: z.number(), pending: z.number(),
+      discounts: z.number(), completed: z.number(), payments: z.record(z.string(), z.number()),
+    })),
+  }).optional(),
   clients: z.array(
     z.object({
       id,
@@ -92,6 +106,11 @@ const schema = z.object({
         )
         .optional(),
       commissionAmount: z.number().nonnegative().optional(),
+      commissionLines: z.array(z.object({
+        serviceId: id, serviceName: z.string(), baseValue: z.number().nonnegative(),
+        adjustedValue: z.number().nonnegative(), rate: z.number().min(0).max(100), commission: z.number().nonnegative(),
+      })).optional(),
+      discountReason: z.string().optional(),
       financialProcessed: z.boolean().optional(),
       receiptIssuedAt: z.string().optional(),
       payments: z

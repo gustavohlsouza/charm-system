@@ -9,6 +9,7 @@ import {
   localDay,
   money,
   appointmentCommission,
+  appointmentCommissionBreakdown,
   reconcileAppointmentEdit,
   serviceProductUsage,
 } from "./logic";
@@ -265,7 +266,7 @@ export function CharmProvider({ children }: { children: ReactNode }) {
   const update = (updater: (current: CharmData) => CharmData, message?: string) => {
     const previous = dataRef.current;
     const updated = updater(previous);
-    const areas = (Object.keys(previous) as (keyof CharmData)[]).filter(
+    const areas = (Object.keys({ ...previous, ...updated }) as (keyof CharmData)[]).filter(
       (key) => key !== "auditLog" && JSON.stringify(previous[key]) !== JSON.stringify(updated[key]),
     );
     const areaNames: Partial<Record<keyof CharmData, string>> = {
@@ -282,6 +283,7 @@ export function CharmProvider({ children }: { children: ReactNode }) {
       commissionPayments: "Comissões",
       waitingList: "Lista de espera",
       salon: "Configurações do salão",
+      management: "Gestão",
     };
     const entries = buildHistory(previous, updated, auth.session?.user.email ?? "Sessão local",
       auth.currentMembership?.role ?? "local", new Date().toISOString(), () => crypto.randomUUID());
@@ -303,6 +305,7 @@ export function CharmProvider({ children }: { children: ReactNode }) {
       commissionPayments: "finance",
       waitingList: "agenda",
       salon: "settings",
+      management: "settings",
     };
     if (auth.session && auth.currentMembership) {
       if (syncStatus === "error" || versionRef.current === null) {
@@ -481,16 +484,13 @@ export function CharmProvider({ children }: { children: ReactNode }) {
     }
     const success = update(
       (current) => {
-        const { commissionAmount: _commissionAmount, ...commissionBase } = appointment;
-        const savedAppointment =
-          previous?.status === "concluido" &&
-          appointment.status === "concluido" &&
-          commissionInputsChanged
-            ? {
-                ...appointment,
-                commissionAmount: appointmentCommission(commissionBase, current),
-              }
-            : appointment;
+        const { commissionAmount: _commissionAmount, commissionLines: _commissionLines, ...commissionBase } = appointment;
+        const savedAppointment = previous?.status === "concluido" && appointment.status === "concluido"
+          ? commissionInputsChanged
+            ? { ...commissionBase, commissionAmount: appointmentCommission(commissionBase, current),
+                commissionLines: appointmentCommissionBreakdown(commissionBase, current) }
+            : { ...appointment, ...(previous.commissionLines ? { commissionLines: previous.commissionLines } : {}) }
+          : appointment;
         const changes: string[] = [];
         if (!previous) changes.push("Comanda criada");
         else {

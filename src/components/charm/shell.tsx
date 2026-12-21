@@ -21,6 +21,7 @@ import {
   Search,
   ClipboardCheck,
   History,
+  Gauge,
   UserCog,
   LogOut,
 } from "lucide-react";
@@ -198,6 +199,11 @@ export function AppShell({ children }: { children: ReactNode }) {
               {(!collapsed || mobileOpen) && <span>{item.label}</span>}
             </Link>
           ))}
+          {currentMembership?.role === "manager" && <Link to="/gestao"
+            className={`nav-link ${pathname === "/gestao" ? "active" : ""}`}
+            title="Central de gestão" onClick={() => setMobileOpen(false)}>
+            <Gauge />{(!collapsed || mobileOpen) && <span>Central de gestão</span>}
+          </Link>}
           {currentMembership?.role === "manager" && <Link to="/historico"
             className={`nav-link ${pathname === "/historico" ? "active" : ""}`}
             title="Histórico de alterações" onClick={() => setMobileOpen(false)}>
@@ -266,7 +272,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             </Button>
             <span className="hidden lg:inline">Meu salão</span>
             <ChevronRight className="hidden size-3 lg:block" />
-            <span className="text-foreground">{pathname === "/comissoes" ? "Comissões" : pathname === "/historico" ? "Histórico" : active?.label ?? "Charm"}</span>
+            <span className="text-foreground">{pathname === "/comissoes" ? "Comissões" : pathname === "/historico" ? "Histórico" : pathname === "/gestao" ? "Central de gestão" : active?.label ?? "Charm"}</span>
           </div>
           <div className={`global-search ${searchFocused ? "focused" : ""}`}>
             <Search className="global-search-icon" size={16} />

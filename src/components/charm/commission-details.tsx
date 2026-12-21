@@ -2,6 +2,8 @@ import { useMemo, useState } from "react";
 import "./commission-details.css";
 import { DateInput } from "./date-input";
 import { PageHeading } from "./shared";
+import { CommissionSimulator } from "./commission-simulator";
+import "./management.css";
 import { useAuth } from "@/features/charm/auth-context";
 import { useCharm } from "@/features/charm/store";
 import {
@@ -45,6 +47,7 @@ export function CommissionDetails() {
   }
   return <div className="commission-page">
       <PageHeading title="Comissões" subtitle="Veja quanto cada atendimento gerou e o cálculo por serviço." />
+      {currentMembership?.role === "manager" && <CommissionSimulator />}
       <div className="commission-content">
         <div className="commission-filters">
           <label>De <DateInput value={start} onChange={(event) => setStart(event.target.value)} /></label>
