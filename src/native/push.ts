@@ -1,21 +1,28 @@
 import { Capacitor } from "@capacitor/core";
-import { PushNotifications, type ActionPerformed } from "@capacitor/push-notifications";
+import { PushNotifications, type ActionPerformed, type PushNotificationSchema } from "@capacitor/push-notifications";
 
-// The caller supplies the existing backend integration and notification navigation.
-export async function registerAndroidPush(
-  onToken: (token: string) => Promise<void>,
-  onOpen: (action: ActionPerformed) => void,
-) {
-  if (!Capacitor.isNativePlatform()) return () => undefined;
-  const permission = await PushNotifications.requestPermissions();
-  if (permission.receive !== "granted") return () => undefined;
-  const tokenListener = await PushNotifications.addListener("registration", (token) => {
-    void onToken(token.value);
-  });
-  const openListener = await PushNotifications.addListener("pushNotificationActionPerformed", onOpen);
+export async function listenAndroidPush(callbacks: {
+  registered: () => void;
+  failed: () => void;
+  received: (notification: PushNotificationSchema) => void;
+  opened: (action: ActionPerformed) => void;
+}) {
+  if (Capacitor.getPlatform() !== "android") return () => {};
+  const handles = await Promise.all([
+    PushNotifications.addListener("registration", () => callbacks.registered()),
+    PushNotifications.addListener("registrationError", () => callbacks.failed()),
+    PushNotifications.addListener("pushNotificationReceived", callbacks.received),
+    PushNotifications.addListener("pushNotificationActionPerformed", callbacks.opened),
+  ]);
+  return () => { handles.forEach((handle) => void handle.remove()); };
+}
+
+export async function enableAndroidPush(requestPermission: boolean) {
+  if (Capacitor.getPlatform() !== "android") return "unavailable" as const;
+  const permission = requestPermission
+    ? await PushNotifications.requestPermissions()
+    : await PushNotifications.checkPermissions();
+  if (permission.receive !== "granted") return "denied" as const;
   await PushNotifications.register();
-  return () => {
-    void tokenListener.remove();
-    void openListener.remove();
-  };
+  return "registering" as const;
 }

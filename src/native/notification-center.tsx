@@ -8,6 +8,7 @@ import { useAuth } from "@/features/charm/auth-context";
 import { useCharm } from "@/features/charm/store";
 import { workspaceNotices } from "@/features/charm/workspace-activity";
 import type { Appointment, CharmData } from "@/features/charm/types";
+import { enableAndroidPush, listenAndroidPush } from "./push";
 import { playCharmSound, setSoundPreferences } from "./charm-sound";
 import { appointmentNotices, visibleAppointments, type ActivityNotice } from "./activity-notifications";
 
@@ -57,6 +58,7 @@ function NotificationCenter({ scope }: { scope: string }) {
   const [preferences, setPreferences] = useState(() => ({ ...defaults, ...readLocal<Partial<Preferences>>(`${scope}:preferences`, {}) }));
   const [open, setOpen] = useState(false);
   const [permissionMessage, setPermissionMessage] = useState("");
+  const [pushStatus, setPushStatus] = useState<"pending" | "registered" | "error">("pending");
   const [tick, setTick] = useState(0);
   const baseline = useRef<Map<string, Appointment> | null>(null);
   const baselineData = useRef<CharmData | null>(null);
@@ -120,6 +122,38 @@ function NotificationCenter({ scope }: { scope: string }) {
     return () => window.clearInterval(timer);
   }, []);
   useEffect(() => {
+    let disposed = false;
+    let remove = () => {};
+    void listenAndroidPush({
+      registered: () => { if (!disposed) setPushStatus("registered"); },
+      failed: () => { if (!disposed) setPushStatus("error"); },
+      received: (notification) => {
+        if (disposed) return;
+        const id = `push:${notification.id}`;
+        if (seen.current.has(id)) return;
+        seen.current.add(id);
+        const appointmentId = typeof notification.data?.appointmentId === "string" ? notification.data.appointmentId : "";
+        setNotices((items) => [{
+          id, appointmentId, kind: "workspace", title: notification.title ?? "Aviso do Charm",
+          detail: notification.body ?? "", createdAt: new Date().toISOString(), read: false,
+        }, ...items].slice(0, 100));
+        if (preferenceRef.current.sound) void playCharmSound(true, preferenceRef.current.volume);
+      },
+      opened: (action) => {
+        if (disposed) return;
+        const id = action.notification.data?.appointmentId;
+        if (typeof id === "string") {
+          openEditorRef.current({ kind: "appointment", id });
+        } else setOpen(true);
+      },
+    }).then((cleanup) => {
+      if (disposed) { cleanup(); return; }
+      remove = cleanup;
+      return enableAndroidPush(false);
+    }).catch(() => { if (!disposed) setPushStatus("error"); });
+    return () => { disposed = true; remove(); };
+  }, []);
+  useEffect(() => {
     const listener = LocalNotifications.addListener("localNotificationActionPerformed", (action) => {
       const id = action.notification.extra?.appointmentId;
       if (typeof id === "string" && noticeRef.current.some((notice) => notice.appointmentId === id)) {
@@ -181,6 +215,13 @@ function NotificationCenter({ scope }: { scope: string }) {
       setPermissionMessage("Teste agendado. Confira a barra de notificações do Android.");
     } catch { setPermissionMessage("Não foi possível enviar o teste de notificação."); }
   };
+  const enablePush = async () => {
+    try {
+      const result = await enableAndroidPush(true);
+      if (result === "denied") setPermissionMessage("Permita notificações nas configurações do Android.");
+      else if (result === "registering") setPermissionMessage("Registrando o dispositivo no Firebase.");
+    } catch { setPushStatus("error"); }
+  };
   const toggleDeviceAlerts = async () => {
     if (preferences.deviceAlerts) {
       setPreferences((current) => ({ ...current, deviceAlerts: false }));
@@ -219,6 +260,9 @@ function NotificationCenter({ scope }: { scope: string }) {
               <Button variant="outline" onClick={() => void testSound()}>Testar som</Button>
               <Button variant="outline" onClick={() => void testNotification()}>Testar notificação</Button>
             </div>
+            <Button variant="outline" onClick={() => void enablePush()}>Registrar notificações push</Button>
+            {pushStatus === "registered" && <p className="text-xs text-muted-foreground">Dispositivo registrado no Firebase. O envio automático ainda depende do servidor.</p>}
+            {pushStatus === "error" && <p role="status" className="text-xs text-muted-foreground">Não foi possível registrar o dispositivo no Firebase.</p>}
             <Button variant="outline" onClick={() => void toggleDeviceAlerts()}>{preferences.deviceAlerts ? "Desativar alertas no celular" : "Ativar alertas no celular"}</Button>
             {permissionMessage && <p role="status" className="text-xs text-muted-foreground">{permissionMessage}</p>}
       <p className="text-xs text-muted-foreground">Lembretes já programados podem aparecer com o app fechado. Novos eventos exigem o app ativo até a integração push.</p>
