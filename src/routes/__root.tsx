@@ -9,6 +9,7 @@ import {
   type ErrorComponentProps,
 } from "@tanstack/react-router";
 import { useEffect, type ReactNode } from "react";
+import { CheckCircle2, CircleX, TriangleAlert, Info, LoaderCircle } from "lucide-react";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
@@ -152,7 +153,7 @@ function RootComponent() {
               <Outlet />
             </AppShell>
           </AuthGate>
-          <Toaster position="bottom-right" />
+          <Toaster position="bottom-right" icons={{ success: <CheckCircle2 />, error: <CircleX />, warning: <TriangleAlert />, info: <Info />, loading: <LoaderCircle className="animate-spin" /> }} />
         </CharmProvider>
       </AuthProvider>
     </QueryClientProvider>

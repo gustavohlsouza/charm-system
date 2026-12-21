@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Bell, CheckCheck } from "lucide-react";
+import { Bell, CheckCheck, Volume2, CalendarPlus2, CircleCheck, PencilLine, CalendarX2, Clock3, Sparkles } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { useAuth } from "@/features/charm/auth-context";
@@ -7,6 +8,10 @@ import { useCharm } from "@/features/charm/store";
 import type { CharmData } from "@/features/charm/types";
 import { appointmentNotices, visibleAppointments, type ActivityNotice } from "@/features/charm/activity-notifications";
 import { workspaceNotices } from "@/features/charm/workspace-activity";
+import { playCharmSound, setSoundPreferences } from "@/native/charm-sound";
+
+type SoundPreferences = { sound: boolean; volume: number; vibration: boolean };
+const defaultSoundPreferences: SoundPreferences = { sound: true, volume: 85, vibration: false };
 
 function readFeed(key: string): ActivityNotice[] {
   try { return JSON.parse(localStorage.getItem(key) ?? "[]") as ActivityNotice[]; }
@@ -27,6 +32,10 @@ function ActivityBell({ scope }: { scope: string }) {
   const [open, setOpen] = useState(false);
   const [tick, setTick] = useState(0);
   const [desktop, setDesktop] = useState(() => typeof Notification !== "undefined" && Notification.permission === "granted");
+  const [sound, setSound] = useState<SoundPreferences>(() => {
+    try { return { ...defaultSoundPreferences, ...JSON.parse(localStorage.getItem(`${scope}:sound`) ?? "{}") as Partial<SoundPreferences> }; }
+    catch { return defaultSoundPreferences; }
+  });
   const previous = useRef<CharmData | null>(null);
   const seen = useRef(new Set(notices.map((item) => item.id)));
   useEffect(() => {
@@ -36,6 +45,10 @@ function ActivityBell({ scope }: { scope: string }) {
   useEffect(() => {
     try { localStorage.setItem(scope, JSON.stringify(notices)); } catch { /* Storage may be unavailable. */ }
   }, [scope, notices]);
+  useEffect(() => {
+    setSoundPreferences(sound);
+    try { localStorage.setItem(`${scope}:sound`, JSON.stringify(sound)); } catch { /* Storage may be unavailable. */ }
+  }, [scope, sound]);
   useEffect(() => {
     if (syncStatus !== "synced" || !currentMembership) return;
     const before = previous.current;
@@ -51,12 +64,17 @@ function ActivityBell({ scope }: { scope: string }) {
     if (!fresh.length) return;
     fresh.forEach((item) => seen.current.add(item.id));
     setNotices((items) => [...fresh.reverse(), ...items].slice(0, 100));
+    if (sound.sound) void playCharmSound(true, sound.volume);
+    fresh.slice(0, 3).forEach((item) => {
+      const Glyph = item.kind === "created" ? CalendarPlus2 : item.kind === "completed" ? CircleCheck : item.kind === "changed" ? PencilLine : item.kind === "cancelled" ? CalendarX2 : item.kind === "reminder" ? Clock3 : Sparkles;
+      toast(item.title, { description: item.detail, icon: <Glyph size={18} />, duration: 5200 });
+    });
     if (desktop && typeof Notification !== "undefined" && Notification.permission === "granted") {
       fresh.forEach((item) => {
         try { new Notification(item.title, { body: item.detail, tag: item.id }); } catch { /* Browser may require a service worker. */ }
       });
     }
-  }, [data, syncStatus, currentMembership, desktop, tick]);
+  }, [data, syncStatus, currentMembership, desktop, sound, tick]);
   const unread = notices.filter((item) => !item.read).length;
   const enableDesktop = async () => {
     if (typeof Notification === "undefined") return;
@@ -79,18 +97,22 @@ function ActivityBell({ scope }: { scope: string }) {
             <CheckCheck size={16} /> Marcar lidas
           </Button>
         </div>
+        <div className="web-notification-sound">
+          <label><span><Volume2 size={16} /> Som dos avisos</span><input type="checkbox" checked={sound.sound} onChange={(event) => setSound((value) => ({ ...value, sound: event.target.checked }))} /></label>
+          <label className="web-notification-volume">Volume <input type="range" min="0" max="100" value={sound.volume} onChange={(event) => setSound((value) => ({ ...value, volume: Number(event.target.value) }))} /><span>{sound.volume}%</span></label>
+          <Button variant="outline" size="sm" onClick={() => void playCharmSound(true, sound.volume)}>Testar som</Button>
+        </div>
         {!notices.length && <p className="text-sm text-muted-foreground">Nenhum aviso por enquanto.</p>}
-        {notices.map((item) => <button key={item.id} className={`rounded-lg border p-3 text-left ${item.read ? "" : "bg-muted"}`} onClick={() => {
+        {notices.map((item) => { const Glyph = item.kind === "created" ? CalendarPlus2 : item.kind === "completed" ? CircleCheck : item.kind === "changed" ? PencilLine : item.kind === "cancelled" ? CalendarX2 : item.kind === "reminder" ? Clock3 : Sparkles; return <button key={item.id} className={`web-notice-row ${item.read ? "" : "unread"}`} onClick={() => {
           setNotices((items) => items.map((entry) => entry.id === item.id ? { ...entry, read: true } : entry));
           if (item.appointmentId && data.appointments.some((entry) => entry.id === item.appointmentId)) {
             setOpen(false);
             openEditor({ kind: "appointment", id: item.appointmentId });
           }
         }}>
-          <strong className="block text-sm">{item.title}</strong>
-          <span className="block text-sm text-muted-foreground">{item.detail}</span>
-          <small>{new Date(item.createdAt).toLocaleString("pt-BR")}</small>
-        </button>)}
+          <span className={`web-notice-icon kind-${item.kind}`}><Glyph size={18} /></span>
+          <span className="web-notice-copy"><strong>{item.title}</strong><span>{item.detail}</span><small>{new Date(item.createdAt).toLocaleString("pt-BR")}</small></span>
+        </button>; })}
       </DialogContent>
     </Dialog>
   </>;

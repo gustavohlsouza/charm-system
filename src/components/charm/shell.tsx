@@ -37,6 +37,7 @@ import { useCharm } from "@/features/charm/store";
 import { useAuth } from "@/features/charm/auth-context";
 import { appointmentServiceNames, dateLabel, normalized } from "@/features/charm/logic";
 import { WebActivityBell } from "./activity-bell";
+import { installClickSounds } from "@/native/charm-sound";
 import { EntityEditor, ConfirmationDialog } from "./editor";
 const navItems = [
   { label: "Visão geral", to: "/", icon: LayoutDashboard, permission: "dashboard" },
@@ -62,6 +63,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [searchQuery, setSearchQuery] = useState("");
   const [searchFocused, setSearchFocused] = useState(false);
   const searchInput = useRef<HTMLInputElement>(null);
+  useEffect(() => installClickSounds(), []);
   useEffect(() => {
     const onShortcut = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
