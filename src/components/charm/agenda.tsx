@@ -27,9 +27,17 @@ import {
   availableAppointmentSlots,
 } from "@/features/charm/logic";
 import { PageHeading, Panel, AppointmentTable, Avatar } from "./shared";
+import { ProfessionalAgenda } from "./professional-agenda";
 import type { Appointment } from "@/features/charm/types";
 type View = "day" | "week" | "month";
 export function AgendaPage({ initialDate }: { initialDate?: string }) {
+  const { currentMembership } = useAuth();
+  return currentMembership?.role === "professional"
+    ? <ProfessionalAgenda initialDate={initialDate} />
+    : <SalonAgendaPage initialDate={initialDate} />;
+}
+
+function SalonAgendaPage({ initialDate }: { initialDate?: string }) {
   const { data, today, openEditor, changeStatus, update } = useCharm();
   const { currentMembership } = useAuth();
   const isProfessional = currentMembership?.role === "professional";
