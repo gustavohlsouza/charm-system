@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Bell, CheckCheck, Smartphone, Volume2 } from "lucide-react";
+import { toast } from "sonner";
+import { Bell, CheckCheck, Smartphone, Volume2, CalendarPlus2, CircleCheck, PencilLine, CalendarX2, Clock3, Sparkles } from "lucide-react";
 import { LocalNotifications } from "@capacitor/local-notifications";
 import { Capacitor } from "@capacitor/core";
 import { Button } from "@/components/ui/button";
@@ -18,7 +19,7 @@ interface Preferences {
   vibration: boolean;
   deviceAlerts: boolean;
 }
-const defaults: Preferences = { sound: true, volume: 65, vibration: false, deviceAlerts: false };
+const defaults: Preferences = { sound: true, volume: 85, vibration: false, deviceAlerts: false };
 
 function readLocal<T>(key: string, fallback: T): T {
   try {
@@ -33,8 +34,9 @@ function writeLocal(key: string, value: unknown) {
 async function ensureChannel() {
   if (Capacitor.getPlatform() !== "android") return;
   await LocalNotifications.createChannel({
-    id: "charm-activity", name: "Avisos do Charm",
-    description: "Agendamentos, comandas e lembretes", importance: 4,
+    id: "charm-activity-v2", name: "Agenda e comandas",
+    description: "Novos atendimentos, alterações e comandas finalizadas", importance: 4,
+    sound: "charm_notice", vibration: true, lights: true, lightColor: "#635bdb",
   });
 }
 
@@ -55,7 +57,10 @@ function NotificationCenter({ scope }: { scope: string }) {
   const { currentMembership } = useAuth();
   const { data, syncStatus, can, openEditor } = useCharm();
   const [notices, setNotices] = useState(() => readLocal<ActivityNotice[]>(scope, []));
-  const [preferences, setPreferences] = useState(() => ({ ...defaults, ...readLocal<Partial<Preferences>>(`${scope}:preferences`, {}) }));
+  const [preferences, setPreferences] = useState(() => {
+    const saved = readLocal<Partial<Preferences>>(`${scope}:preferences`, {});
+    return { ...defaults, ...saved, volume: saved.volume === 65 ? 85 : saved.volume };
+  });
   const [open, setOpen] = useState(false);
   const [permissionMessage, setPermissionMessage] = useState("");
   const [pushStatus, setPushStatus] = useState<"pending" | "registered" | "error">("pending");
@@ -96,8 +101,8 @@ function NotificationCenter({ scope }: { scope: string }) {
         if (!["pendente", "confirmado"].includes(item.status) || !Number.isFinite(at) || at <= Date.now()) return [];
         const id = 1_000_000_000 + notificationId(`${scope}:reminder:${item.id}:${item.date}:${item.time}`) % 1_000_000_000;
         return [{
-          id, channelId: "charm-activity", title: "Atendimento em breve", body: "Seu próximo atendimento começa em 15 minutos.",
-          schedule: { at: new Date(at) }, extra: { appointmentId: item.id },
+          id, channelId: "charm-activity-v2", title: "Atendimento em breve", body: "Seu próximo atendimento começa em 15 minutos.",
+          schedule: { at: new Date(at) }, smallIcon: "ic_stat_charm", extra: { appointmentId: item.id },
         }];
       });
       if (!reminders.length || stopped) return;
@@ -137,6 +142,7 @@ function NotificationCenter({ scope }: { scope: string }) {
           id, appointmentId, kind: "workspace", title: notification.title ?? "Aviso do Charm",
           detail: notification.body ?? "", createdAt: new Date().toISOString(), read: false,
         }, ...items].slice(0, 100));
+        toast(notification.title ?? "Novo aviso do Charm", { description: notification.body ?? "", icon: <Sparkles size={18} />, duration: 5200 });
         if (preferenceRef.current.sound) void playCharmSound(true, preferenceRef.current.volume);
       },
       opened: (action) => {
@@ -176,6 +182,10 @@ function NotificationCenter({ scope }: { scope: string }) {
     if (!fresh.length) return;
     for (const notice of fresh) seen.current.add(notice.id);
     setNotices((current) => [...fresh.reverse(), ...current].slice(0, 100));
+    fresh.slice(0, 3).forEach((notice) => {
+      const Glyph = notice.kind === "created" ? CalendarPlus2 : notice.kind === "completed" ? CircleCheck : notice.kind === "changed" ? PencilLine : notice.kind === "cancelled" ? CalendarX2 : notice.kind === "reminder" ? Clock3 : Sparkles;
+      toast(notice.title, { description: notice.detail, icon: <Glyph size={18} />, duration: 5200 });
+    });
     if (preferenceRef.current.sound) void playCharmSound(true, preferenceRef.current.volume);
     if (preferenceRef.current.vibration) navigator.vibrate?.(35);
     if (preferenceRef.current.deviceAlerts) {
@@ -185,10 +195,10 @@ function NotificationCenter({ scope }: { scope: string }) {
         return LocalNotifications.schedule({
           notifications: fresh.filter((notice) => notice.kind !== "reminder").map((notice) => ({
             id: notificationId(notice.id) % 999_999_999 + 1,
-            channelId: "charm-activity",
+            channelId: "charm-activity-v2",
             title: notice.title,
             body: notice.detail,
-            extra: { appointmentId: notice.appointmentId },
+            smallIcon: "ic_stat_charm", extra: { appointmentId: notice.appointmentId },
           })),
         });
       }).catch(() => undefined);
@@ -208,9 +218,9 @@ function NotificationCenter({ scope }: { scope: string }) {
       }
       await ensureChannel();
       await LocalNotifications.schedule({ notifications: [{
-        id: 999999998, channelId: "charm-activity", title: "Teste do Charm",
+        id: 999999998, channelId: "charm-activity-v2", title: "Teste do Charm",
         body: "As notificações locais estão funcionando.",
-        schedule: { at: new Date(Date.now() + 1500) },
+        schedule: { at: new Date(Date.now() + 1500) }, smallIcon: "ic_stat_charm",
       }] });
       setPermissionMessage("Teste agendado. Confira a barra de notificações do Android.");
     } catch { setPermissionMessage("Não foi possível enviar o teste de notificação."); }
@@ -281,8 +291,10 @@ function NotificationCenter({ scope }: { scope: string }) {
                 setOpen(false);
                 if (data.appointments.some((item) => item.id === notice.appointmentId)) openEditor({ kind: "appointment", id: notice.appointmentId });
               }}>
-                <strong>{notice.title}</strong><span>{notice.detail}</span>
+                <span className={`charm-notice-icon kind-${notice.kind}`} aria-hidden="true">{notice.kind === "created" ? <CalendarPlus2 /> : notice.kind === "completed" ? <CircleCheck /> : notice.kind === "changed" ? <PencilLine /> : notice.kind === "cancelled" ? <CalendarX2 /> : notice.kind === "reminder" ? <Clock3 /> : <Sparkles />}</span>
+                <span className="charm-notice-copy"><strong>{notice.title}</strong><span>{notice.detail}</span>
                 <small>{new Date(notice.createdAt).toLocaleString("pt-BR")}</small>
+                </span>
               </button>
             ))}
           </div>
