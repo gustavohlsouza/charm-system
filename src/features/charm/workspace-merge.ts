@@ -43,7 +43,7 @@ function mergeValue(base: unknown, local: unknown, remote: unknown, path: string
         return value === undefined ? [] : [value];
       });
       if (field === "auditLog") {
-        return result.filter(record).sort((a, b) => String(b["at"]).localeCompare(String(a["at"]))).slice(0, 500);
+        return result.filter(record).sort((a, b) => String(b["at"]).localeCompare(String(a["at"]))).slice(0, 2000);
       }
       return result;
     }

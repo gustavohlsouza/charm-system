@@ -17,6 +17,7 @@ import { parseCharmData } from "./storage";
 import { charmAuth } from "./supabase-client";
 import { watchWorkspace } from "./workspace-live";
 import { mergeWorkspace } from "./workspace-merge";
+import { buildHistory } from "./business-history";
 import type { Appointment, AppointmentSaveResult, CharmData, EditorState, Status } from "./types";
 interface Confirmation {
   title: string;
@@ -64,7 +65,7 @@ function migrateDefaultServiceCatalog(data: CharmData, actor: string): CharmData
         areas: ["Serviços"],
       },
       ...(data.auditLog ?? []),
-    ].slice(0, 500),
+    ].slice(0, 2000),
   };
 }
 export function CharmProvider({ children }: { children: ReactNode }) {
@@ -282,45 +283,11 @@ export function CharmProvider({ children }: { children: ReactNode }) {
       waitingList: "Lista de espera",
       salon: "Configurações do salão",
     };
+    const entries = buildHistory(previous, updated, auth.session?.user.email ?? "Sessão local",
+      auth.currentMembership?.role ?? "local", new Date().toISOString(), () => crypto.randomUUID());
     const next: CharmData = {
       ...updated,
-      auditLog: [
-        {
-          id: crypto.randomUUID(),
-          at: new Date().toISOString(),
-          actor: auth.session?.user.email ?? "Sessão local",
-          action: (() => {
-            const commissionChanges = (updated.professionals ?? []).flatMap((nextProfessional) => {
-              const previousProfessional = previous.professionals.find((item) => item.id === nextProfessional.id);
-              if (!previousProfessional) return [];
-              const changes: string[] = [];
-              if (previousProfessional.commission !== nextProfessional.commission)
-                changes.push(`taxa padrão ${previousProfessional.commission}% → ${nextProfessional.commission}%`);
-              const serviceIds = new Set([
-                ...Object.keys(previousProfessional.commissionByService ?? {}),
-                ...Object.keys(nextProfessional.commissionByService ?? {}),
-              ]);
-              for (const serviceId of serviceIds) {
-                const before = previousProfessional.commissionByService?.[serviceId] ?? 0;
-                const after = nextProfessional.commissionByService?.[serviceId] ?? 0;
-                const beforeOverride = before > 0 ? before : undefined;
-                const afterOverride = after > 0 ? after : undefined;
-                if (beforeOverride === afterOverride) continue;
-                const serviceName = updated.services.find((item) => item.id === serviceId)?.name ?? "serviço";
-                const beforeLabel = beforeOverride === undefined ? `${previousProfessional.commission}% padrão` : `${beforeOverride}%`;
-                const afterLabel = afterOverride === undefined ? `${nextProfessional.commission}% padrão` : `${afterOverride}%`;
-                changes.push(`${serviceName}: ${beforeLabel} → ${afterLabel}`);
-              }
-              return changes.length ? [`${nextProfessional.name} — ${changes.join(", ")}`] : [];
-            });
-            return commissionChanges.length
-              ? `${message ?? "Dados atualizados"} · comissão alterada: ${commissionChanges.join("; ")}`
-              : message ?? "Dados atualizados";
-          })(),
-          areas: areas.map((key) => areaNames[key] ?? String(key)),
-        },
-        ...(updated.auditLog ?? previous.auditLog ?? []),
-      ].slice(0, 500),
+      auditLog: [...entries, ...(updated.auditLog ?? previous.auditLog ?? [])].slice(0, 2000),
     };
     const permissionByKey: Partial<Record<keyof CharmData, string>> = {
       clients: "clients",

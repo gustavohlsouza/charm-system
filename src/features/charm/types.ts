@@ -189,6 +189,7 @@ export interface AuditEntry {
   actor: string;
   action: string;
   areas: string[];
+  details?: import("./business-history").HistoryDetails;
 }
 export type EditorKind = "appointment" | "client" | "professional" | "service" | "transaction";
 export interface EditorState {
