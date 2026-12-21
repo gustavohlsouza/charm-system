@@ -44,8 +44,12 @@ function SalonAgendaPage({ initialDate }: { initialDate?: string }) {
   const assignedProfessionalId = currentMembership?.professional_id ?? "";
   const [selected, setSelected] = useState<string | null>(null);
   const [view, setView] = useState<View>("day");
-  const [professionalId, setProfessionalId] = useState("all");
-  const activeProfessionalId = isProfessional ? assignedProfessionalId : professionalId;
+  const [professionalId, setProfessionalId] = useState("");
+  const selectableProfessionals = data.professionals
+    .filter((person) => person.active || data.appointments.some((item) => item.professionalId === person.id))
+    .sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name, "pt-BR"));
+  const activeProfessionalId = isProfessional ? assignedProfessionalId
+    : selectableProfessionals.find((person) => person.id === professionalId)?.id ?? selectableProfessionals[0]?.id ?? "";
   const [status, setStatus] = useState("all");
   const [waitClient, setWaitClient] = useState("");
   const [waitService, setWaitService] = useState("");
@@ -63,16 +67,11 @@ function SalonAgendaPage({ initialDate }: { initialDate?: string }) {
   }, []);
   const day = selected ?? initialDate ?? today;
   const current = parseDay(day);
-  const professionals = data.professionals.filter(
-    (p) =>
-      (p.active || data.appointments.some((a) => a.professionalId === p.id && a.date === day)) &&
-      (activeProfessionalId === "all" || p.id === activeProfessionalId) &&
-      (!isProfessional || Boolean(assignedProfessionalId)),
-  );
+  const professionals = data.professionals.filter((person) => person.id === activeProfessionalId);
   const filtered = data.appointments.filter(
     (a) =>
       (!isProfessional || Boolean(assignedProfessionalId && a.professionalId === assignedProfessionalId)) &&
-      (activeProfessionalId === "all" || a.professionalId === activeProfessionalId) &&
+      Boolean(activeProfessionalId && a.professionalId === activeProfessionalId) &&
       (status === "all" ? a.status !== "cancelado" : a.status === status),
   );
   const dayAppointments = filtered
@@ -149,12 +148,22 @@ function SalonAgendaPage({ initialDate }: { initialDate?: string }) {
         title="Agenda"
         subtitle={isProfessional ? "Sua agenda de atendimentos e compromissos." : "Um tempo para cada cliente. Um cuidado em cada encontro."}
         action={
-          <Button disabled={isProfessional && !assignedProfessionalId} onClick={() => openEditor({ kind: "appointment", date: day })}>
+          <Button disabled={!activeProfessionalId} onClick={() => openEditor({ kind: "appointment", date: day, professionalId: activeProfessionalId })}>
             <Plus />
             Novo agendamento
           </Button>
         }
       />
+      {!isProfessional && <div className="agenda-professional-picker">
+        <label htmlFor="agenda-professional">Agenda do funcionário</label>
+        <select id="agenda-professional" className="form-select" value={activeProfessionalId}
+          disabled={!selectableProfessionals.length} onChange={(event) => setProfessionalId(event.target.value)}>
+          {!selectableProfessionals.length && <option value="">Nenhum funcionário cadastrado</option>}
+          {selectableProfessionals.map((person) => <option key={person.id} value={person.id}>
+            {person.name}{!person.active ? " (inativo)" : ""}
+          </option>)}
+        </select>
+      </div>}
       <div className="agenda-toolbar">
         <div className="flex flex-wrap items-center gap-2">
           <Button variant="outline" size="sm" onClick={() => setSelected(today)}>
@@ -235,21 +244,6 @@ function SalonAgendaPage({ initialDate }: { initialDate?: string }) {
         </div>
       )}
       <div className="filter-bar">
-        {!isProfessional && (
-          <select
-            className="form-select"
-            aria-label="Filtrar por profissional"
-            value={professionalId}
-            onChange={(e) => setProfessionalId(e.target.value)}
-          >
-            <option value="all">Todas as profissionais</option>
-            {data.professionals.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-        )}
         <select
           className="form-select"
           aria-label="Filtrar por situação"

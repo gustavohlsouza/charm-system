@@ -3860,3 +3860,16 @@ button {
     padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px));
   }
 }
+
+.agenda-professional-picker {
+  display: grid;
+  gap: 6px;
+  max-width: 380px;
+  margin-bottom: 16px;
+}
+.agenda-professional-picker label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--foreground);
+}
+.agenda-professional-picker select { width: 100%; min-height: 42px; }
