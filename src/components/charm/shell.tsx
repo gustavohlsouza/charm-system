@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useRouterState, useNavigate } from "@tanstack/react-router";
 import {
+  BadgePercent,
   LayoutDashboard,
   CalendarDays,
   Users,
@@ -33,6 +34,7 @@ import {
 import { useCharm } from "@/features/charm/store";
 import { useAuth } from "@/features/charm/auth-context";
 import { appointmentServiceNames, dateLabel, normalized } from "@/features/charm/logic";
+import { CommissionDetails } from "./commission-details";
 import { EntityEditor, ConfirmationDialog } from "./editor";
 import { AndroidNotificationCenter } from "@/native/notification-center";
 const navItems = [
@@ -55,6 +57,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [commissionsOpen, setCommissionsOpen] = useState(false);
   const [help, setHelp] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchFocused, setSearchFocused] = useState(false);
@@ -85,7 +88,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, [mobileOpen]);
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const visibleNav = navItems.filter((item) => can(item.permission));
-  const mobileNavOrder = ["/agenda", "/", "/clientes"];
+  const showCommissions = currentMembership?.role === "professional" || can("reports") || can("finance");
+  const mobileNavOrder = showCommissions ? ["/agenda", "/"] : ["/agenda", "/", "/clientes"];
   const mobilePrimaryNav = visibleNav
     .filter((item) => mobileNavOrder.includes(item.to))
     .sort((a, b) => mobileNavOrder.indexOf(a.to) - mobileNavOrder.indexOf(b.to));
@@ -195,6 +199,10 @@ export function AppShell({ children }: { children: ReactNode }) {
               {(!collapsed || mobileOpen) && <span>{item.label}</span>}
             </Link>
           ))}
+          {showCommissions && <button type="button" className="nav-link commission-nav-link"
+            title="Comissões" onClick={() => { setMobileOpen(false); setCommissionsOpen(true); }}>
+            <BadgePercent />{(!collapsed || mobileOpen) && <span>Comissões</span>}
+          </button>}
         </nav>
         <div className="sidebar-footer">
           {!collapsed && (
@@ -367,12 +375,16 @@ export function AppShell({ children }: { children: ReactNode }) {
               <span>{item.label}</span>
             </Link>
           ))}
+          {showCommissions && <Button type="button" variant="ghost" onClick={() => setCommissionsOpen(true)}>
+            <BadgePercent /><span>Comissões</span>
+          </Button>}
           <Button type="button" variant="ghost" onClick={() => setMobileOpen(true)}>
             <Menu />
             <span>Mais</span>
           </Button>
         </nav>
       </div>
+      {showCommissions && <CommissionDetails open={commissionsOpen} onOpenChange={setCommissionsOpen} />}
       <EntityEditor />
       <ConfirmationDialog />
       <Dialog open={help} onOpenChange={setHelp}>
