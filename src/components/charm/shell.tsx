@@ -33,6 +33,7 @@ import {
 import { useCharm } from "@/features/charm/store";
 import { useAuth } from "@/features/charm/auth-context";
 import { appointmentServiceNames, dateLabel, normalized } from "@/features/charm/logic";
+import { WebActivityBell } from "./activity-bell";
 import { EntityEditor, ConfirmationDialog } from "./editor";
 const navItems = [
   { label: "Visão geral", to: "/", icon: LayoutDashboard, permission: "dashboard" },
@@ -299,6 +300,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             )}
           </div>
           <div className="topbar-right">
+            <WebActivityBell />
             <span className="hidden items-center gap-2 text-[11px] text-muted-foreground sm:flex">
               <CalendarDays className="size-3.5" />
               {dateLabel(today, { day: "2-digit", month: "long", year: "numeric" })}

@@ -15,6 +15,7 @@ import {
 import { localRepository } from "./storage";
 import { parseCharmData } from "./storage";
 import { charmAuth } from "./supabase-client";
+import { watchWorkspace } from "./workspace-live";
 import { mergeWorkspace } from "./workspace-merge";
 import type { Appointment, AppointmentSaveResult, CharmData, EditorState, Status } from "./types";
 interface Confirmation {
@@ -190,6 +191,57 @@ export function CharmProvider({ children }: { children: ReactNode }) {
         if (salonIdRef.current === membership.salon_id) setReady(true);
       });
   }, [auth.session, auth.currentMembership]);
+  useEffect(() => {
+    if (!auth.session || !auth.currentMembership || syncStatus !== "synced") return;
+    const membership = auth.currentMembership;
+    const token = auth.session.access_token;
+    let stopped = false;
+    let loading = false;
+    let requested = false;
+    const refresh = async () => {
+      if (stopped || !navigator.onLine || document.hidden || pendingWritesRef.current) return;
+      if (loading) { requested = true; return; }
+      const version = versionRef.current;
+      const snapshot = dataRef.current;
+      if (version === null) return;
+      loading = true;
+      try {
+        const workspace = await charmAuth.rpc<{ version: number; data: unknown }>(
+          "get_salon_workspace", { p_salon_id: membership.salon_id }, token,
+        );
+        if (
+          stopped || salonIdRef.current !== membership.salon_id || pendingWritesRef.current ||
+          versionRef.current !== version || dataRef.current !== snapshot || workspace.version <= version
+        ) return;
+        const next = parseCharmData(workspace.data);
+        versionRef.current = workspace.version;
+        serverSnapshotRef.current = next;
+        dataRef.current = next;
+        setData(next);
+        try { localRepository.write(next); } catch { /* Storage may be unavailable. */ }
+      } catch {
+        // Retry on the next signal or periodic refresh.
+      } finally {
+        loading = false;
+        if (requested && !stopped) { requested = false; void refresh(); }
+      }
+    };
+    let unwatch = () => {};
+    try { unwatch = watchWorkspace(membership.salon_id, token, () => void refresh()); } catch { /* Polling remains available. */ }
+    const resume = () => { if (!document.hidden) void refresh(); };
+    const timer = window.setInterval(resume, 8_000);
+    document.addEventListener("visibilitychange", resume);
+    window.addEventListener("focus", resume);
+    window.addEventListener("online", resume);
+    return () => {
+      stopped = true;
+      unwatch();
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", resume);
+      window.removeEventListener("focus", resume);
+      window.removeEventListener("online", resume);
+    };
+  }, [auth.session, auth.currentMembership, syncStatus]);
   const createRemoteWorkspace = async () => {
     if (!auth.session) throw new Error("Entre com seu e-mail para criar o salão.");
     const local = localRepository.read() ?? dataRef.current;
