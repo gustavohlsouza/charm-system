@@ -137,6 +137,7 @@ function RootComponent() {
   const { queryClient } = Route.useRouteContext();
 
   useEffect(() => {
+    if (document.documentElement.dataset["nativeApp"] === "android") return;
     if (!import.meta.env.PROD || !("serviceWorker" in navigator)) return;
     void navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {
       // Sem o service worker o app continua funcionando normalmente.

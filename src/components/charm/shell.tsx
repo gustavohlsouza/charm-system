@@ -34,6 +34,7 @@ import { useCharm } from "@/features/charm/store";
 import { useAuth } from "@/features/charm/auth-context";
 import { appointmentServiceNames, dateLabel, normalized } from "@/features/charm/logic";
 import { EntityEditor, ConfirmationDialog } from "./editor";
+import { AndroidNotificationCenter } from "@/native/notification-center";
 const navItems = [
   { label: "Visão geral", to: "/", icon: LayoutDashboard, permission: "dashboard" },
   { label: "Agenda", to: "/agenda", icon: CalendarDays, permission: "agenda" },
@@ -299,6 +300,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             )}
           </div>
           <div className="topbar-right">
+            <AndroidNotificationCenter />
             <span className="hidden items-center gap-2 text-[11px] text-muted-foreground sm:flex">
               <CalendarDays className="size-3.5" />
               {dateLabel(today, { day: "2-digit", month: "long", year: "numeric" })}
@@ -306,6 +308,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <Button
               variant="ghost"
               size="icon"
+              className="topbar-help"
               aria-label="Sobre esta versão"
               title="Sobre esta versão"
               onClick={() => setHelp(true)}

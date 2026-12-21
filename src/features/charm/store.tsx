@@ -15,6 +15,8 @@ import {
 import { localRepository } from "./storage";
 import { parseCharmData } from "./storage";
 import { charmAuth } from "./supabase-client";
+import { watchWorkspace } from "./workspace-live";
+import { mergeWorkspace } from "./workspace-merge";
 import type { Appointment, AppointmentSaveResult, CharmData, EditorState, Status } from "./types";
 interface Confirmation {
   title: string;
@@ -36,7 +38,8 @@ interface CharmContextValue {
   openEditor: (editor: EditorState) => void;
   closeEditor: () => void;
   update: (updater: (data: CharmData) => CharmData, message?: string) => boolean;
-  saveAppointment: (appointment: Appointment, allowConflict?: boolean) => AppointmentSaveResult;
+  waitForSync: () => Promise<boolean>;
+  saveAppointment: (appointment: Appointment, allowConflict?: boolean) => Promise<AppointmentSaveResult>;
   changeStatus: (id: string, status: Status) => void;
   confirmation: Confirmation | null;
   confirm: (value: Confirmation) => void;
@@ -70,17 +73,27 @@ export function CharmProvider({ children }: { children: ReactNode }) {
   const dataRef = useRef(data);
   const [today, setToday] = useState("2026-12-02");
   const [ready, setReady] = useState(false);
+  const [reconnectAttempt, setReconnectAttempt] = useState(0);
   const [editor, setEditor] = useState<EditorState | null>(null);
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const [syncStatus, setSyncStatus] = useState<"local" | "syncing" | "synced" | "error">("local");
   const versionRef = useRef<number | null>(null);
+  const serverSnapshotRef = useRef<CharmData | null>(null);
   const remoteQueue = useRef<Promise<void>>(Promise.resolve());
+  const pendingWritesRef = useRef(0);
+  const writeFailureRef = useRef(0);
   const salonIdRef = useRef<string | null>(null);
   const syncEpochRef = useRef(0);
   const permissions = auth.currentMembership?.permissions ?? {};
   const can = (permission: string) => Boolean(permissions[permission]);
   const canChargeCommands =
     auth.currentMembership?.role === "receptionist" && can("charge");
+  useEffect(() => {
+    if (document.documentElement.dataset["nativeApp"] !== "android") return;
+    const reconnect = () => setReconnectAttempt((attempt) => attempt + 1);
+    window.addEventListener("online", reconnect);
+    return () => window.removeEventListener("online", reconnect);
+  }, []);
   useEffect(() => {
     const day = localDay();
     setToday(day);
@@ -101,6 +114,7 @@ export function CharmProvider({ children }: { children: ReactNode }) {
     }
     if (!auth.session || !auth.currentMembership) {
       versionRef.current = null;
+      serverSnapshotRef.current = null;
       salonIdRef.current = null;
       setSyncStatus("local");
       setReady(true);
@@ -110,6 +124,7 @@ export function CharmProvider({ children }: { children: ReactNode }) {
     salonIdRef.current = membership.salon_id;
     syncEpochRef.current += 1;
     versionRef.current = null;
+    serverSnapshotRef.current = null;
     setReady(false);
     setSyncStatus("syncing");
     void charmAuth
@@ -167,6 +182,7 @@ export function CharmProvider({ children }: { children: ReactNode }) {
           }
         }
         versionRef.current = remoteVersion;
+        serverSnapshotRef.current = remoteData;
         dataRef.current = remoteData;
         localRepository.write(remoteData);
         setData(remoteData);
@@ -181,7 +197,65 @@ export function CharmProvider({ children }: { children: ReactNode }) {
       .finally(() => {
         if (salonIdRef.current === membership.salon_id) setReady(true);
       });
-  }, [auth.session, auth.currentMembership]);
+  }, [auth.session, auth.currentMembership, reconnectAttempt]);
+  useEffect(() => {
+    if (document.documentElement.dataset["nativeApp"] !== "android" || syncStatus !== "error") return;
+    const retry = window.setInterval(() => {
+      if (navigator.onLine) setReconnectAttempt((attempt) => attempt + 1);
+    }, 15_000);
+    return () => window.clearInterval(retry);
+  }, [syncStatus]);
+  useEffect(() => {
+    if (!auth.session || !auth.currentMembership || syncStatus !== "synced") return;
+    const membership = auth.currentMembership;
+    const token = auth.session.access_token;
+    let stopped = false;
+    let loading = false;
+    let requested = false;
+    const refresh = async () => {
+      if (stopped || !navigator.onLine || document.hidden || pendingWritesRef.current) return;
+      if (loading) { requested = true; return; }
+      const version = versionRef.current;
+      const snapshot = dataRef.current;
+      if (version === null) return;
+      loading = true;
+      try {
+        const workspace = await charmAuth.rpc<{ version: number; data: unknown }>(
+          "get_salon_workspace", { p_salon_id: membership.salon_id }, token,
+        );
+        if (
+          stopped || salonIdRef.current !== membership.salon_id || pendingWritesRef.current ||
+          versionRef.current !== version || dataRef.current !== snapshot || workspace.version <= version
+        ) return;
+        const next = parseCharmData(workspace.data);
+        versionRef.current = workspace.version;
+        serverSnapshotRef.current = next;
+        dataRef.current = next;
+        setData(next);
+        try { localRepository.write(next); } catch { /* Storage may be unavailable. */ }
+      } catch {
+        // Retry on the next signal or periodic refresh.
+      } finally {
+        loading = false;
+        if (requested && !stopped) { requested = false; void refresh(); }
+      }
+    };
+    let unwatch = () => {};
+    try { unwatch = watchWorkspace(membership.salon_id, token, () => void refresh()); } catch { /* Polling remains available. */ }
+    const resume = () => { if (!document.hidden) void refresh(); };
+    const timer = window.setInterval(resume, 8_000);
+    document.addEventListener("visibilitychange", resume);
+    window.addEventListener("focus", resume);
+    window.addEventListener("online", resume);
+    return () => {
+      stopped = true;
+      unwatch();
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", resume);
+      window.removeEventListener("focus", resume);
+      window.removeEventListener("online", resume);
+    };
+  }, [auth.session, auth.currentMembership, syncStatus]);
   const createRemoteWorkspace = async () => {
     if (!auth.session) throw new Error("Entre com seu e-mail para criar o salão.");
     const local = localRepository.read() ?? dataRef.current;
@@ -192,7 +266,20 @@ export function CharmProvider({ children }: { children: ReactNode }) {
     );
     await auth.reloadMemberships();
   };
+  const waitForSync = async () => {
+    const failures = writeFailureRef.current;
+    try {
+      await remoteQueue.current;
+      return failures === writeFailureRef.current;
+    } catch {
+      return false;
+    }
+  };
   const update = (updater: (current: CharmData) => CharmData, message?: string) => {
+    if (typeof document !== "undefined" && document.documentElement.dataset["nativeApp"] === "android" && !navigator.onLine) {
+      toast.error("Conecte-se à internet para salvar alterações.");
+      return false;
+    }
     const previous = dataRef.current;
     const updated = updater(previous);
     const areas = (Object.keys(previous) as (keyof CharmData)[]).filter(
@@ -293,30 +380,58 @@ export function CharmProvider({ children }: { children: ReactNode }) {
         const membership = auth.currentMembership;
         const token = auth.session.access_token;
         const queuedEpoch = syncEpochRef.current;
+        pendingWritesRef.current += 1;
         setSyncStatus("syncing");
         remoteQueue.current = remoteQueue.current
           .catch(() => undefined)
           .then(async () => {
             if (salonIdRef.current !== membership.salon_id || queuedEpoch !== syncEpochRef.current)
               return;
-            const currentVersion = versionRef.current;
-            if (currentVersion === null) throw new Error("Versão do salão indisponível.");
-            const nextVersion = await charmAuth.rpc<number>(
-              "save_salon_workspace",
-              {
-                p_salon_id: membership.salon_id,
-                p_expected_version: currentVersion,
-                p_payload: next,
-              },
-              token,
-            );
+            let currentVersion = versionRef.current;
+            let snapshot = serverSnapshotRef.current;
+            if (currentVersion === null || !snapshot) throw new Error("Versão do salão indisponível.");
+            let candidate = mergeWorkspace(previous, next, snapshot);
+            let nextVersion: number;
+            for (let attempt = 0; ; attempt += 1) {
+              try {
+                nextVersion = await charmAuth.rpc<number>(
+                  "save_salon_workspace",
+                  { p_salon_id: membership.salon_id, p_expected_version: currentVersion, p_payload: candidate },
+                  token,
+                );
+                break;
+              } catch (error) {
+                const conflict = error instanceof Error &&
+                  (/workspace version conflict/i.test(error.message) ||
+                    ("code" in error && error.code === "40001"));
+                if (!conflict || attempt >= 2) throw error;
+                const latest = await charmAuth.rpc<{ version: number; data: unknown }>(
+                  "get_salon_workspace", { p_salon_id: membership.salon_id }, token,
+                );
+                if (salonIdRef.current !== membership.salon_id || queuedEpoch !== syncEpochRef.current) return;
+                snapshot = parseCharmData(latest.data);
+                currentVersion = latest.version;
+                candidate = mergeWorkspace(previous, next, snapshot);
+              }
+            }
             if (salonIdRef.current !== membership.salon_id) return;
             versionRef.current = nextVersion;
-            setSyncStatus("synced");
+            serverSnapshotRef.current = candidate;
+            const visible = dataRef.current;
+            try {
+              const rebased = visible === next ? candidate : mergeWorkspace(next, visible, candidate);
+              dataRef.current = rebased;
+              setData(rebased);
+              try { localRepository.write(rebased); } catch { /* Storage may be unavailable. */ }
+            } catch {
+              // A later queued edit will resolve or report its own conflict.
+            }
+            if (pendingWritesRef.current <= 1) setSyncStatus("synced");
             if (message) toast.success(`${message} Sincronizado.`);
           })
           .catch(async (error: unknown) => {
             if (salonIdRef.current !== membership.salon_id) return;
+            writeFailureRef.current += 1;
             syncEpochRef.current += 1;
             const messageText = error instanceof Error ? error.message : "Falha de sincronização.";
             try {
@@ -327,17 +442,24 @@ export function CharmProvider({ children }: { children: ReactNode }) {
               );
               const remoteData = parseCharmData(workspace.data);
               versionRef.current = workspace.version;
+              serverSnapshotRef.current = remoteData;
               dataRef.current = remoteData;
               localRepository.write(remoteData);
               setData(remoteData);
               setSyncStatus("synced");
             } catch {
+              if (dataRef.current === next) {
+                dataRef.current = previous;
+                setData(previous);
+                try { localRepository.write(previous); } catch { /* Storage may be unavailable. */ }
+              }
               setSyncStatus("error");
             }
             toast.error(
-              `A alteração não foi sincronizada e os dados foram atualizados do servidor: ${messageText}`,
+              `A alteração não foi sincronizada. Tente novamente após a conexão voltar. ${messageText}`,
             );
-          });
+          })
+          .finally(() => { pendingWritesRef.current -= 1; });
       } else if (message) toast.success(message);
       return true;
     } catch {
@@ -347,10 +469,10 @@ export function CharmProvider({ children }: { children: ReactNode }) {
       return false;
     }
   };
-  const saveAppointment = (
+  const saveAppointment = async (
     appointment: Appointment,
     allowConflict = false,
-  ): AppointmentSaveResult => {
+  ): Promise<AppointmentSaveResult> => {
     const previous = dataRef.current.appointments.find((item) => item.id === appointment.id);
     const commissionInputsChanged = Boolean(
       previous &&
@@ -408,6 +530,7 @@ export function CharmProvider({ children }: { children: ReactNode }) {
           "outra cliente",
       };
     }
+    const failuresBeforeSave = writeFailureRef.current;
     const success = update(
       (current) => {
         const { commissionAmount: _commissionAmount, ...commissionBase } = appointment;
@@ -502,7 +625,12 @@ export function CharmProvider({ children }: { children: ReactNode }) {
       },
       allowConflict ? "Encaixe salvo no mesmo horário." : "Agendamento salvo com sucesso.",
     );
-    return success ? null : { kind: "error", message: "Não foi possível salvar o agendamento." };
+    if (!success) return { kind: "error", message: "Não foi possível salvar o agendamento. Confira a conexão e tente novamente." };
+    await remoteQueue.current;
+    if (writeFailureRef.current !== failuresBeforeSave) {
+      return { kind: "error", message: "O agendamento não foi confirmado pelo servidor. Confira a conexão e tente salvar novamente." };
+    }
+    return null;
   };
   const changeStatus = (id: string, status: Status) => {
     const apply = () =>
@@ -625,6 +753,7 @@ export function CharmProvider({ children }: { children: ReactNode }) {
         openEditor: setEditor,
         closeEditor: () => setEditor(null),
         update,
+        waitForSync,
         saveAppointment,
         changeStatus,
         confirmation,

@@ -45,6 +45,14 @@ export function AgendaPage({ initialDate }: { initialDate?: string }) {
   useEffect(() => {
     if (initialDate) setSelected(initialDate);
   }, [initialDate]);
+  useEffect(() => {
+    const onSaved = (event: Event) => {
+      const date = (event as CustomEvent<string>).detail;
+      if (typeof date === "string") setSelected(date);
+    };
+    window.addEventListener("charm:appointment-saved", onSaved);
+    return () => window.removeEventListener("charm:appointment-saved", onSaved);
+  }, []);
   const day = selected ?? initialDate ?? today;
   const current = parseDay(day);
   const professionals = data.professionals.filter(
@@ -190,7 +198,7 @@ export function AgendaPage({ initialDate }: { initialDate?: string }) {
         </div>
       </div>
       {view === "day" && (
-        <div className="mb-4 overflow-x-auto rounded-xl border border-border/70 bg-card p-2">
+        <div className="agenda-date-strip mb-4 overflow-x-auto rounded-xl border border-border/70 bg-card p-2">
           <div className="grid min-w-[560px] grid-cols-7 gap-1">
             {weekDays.map((date) => {
               const count = filtered.filter((item) => item.date === date).length;
@@ -251,6 +259,33 @@ export function AgendaPage({ initialDate }: { initialDate?: string }) {
           {dayAppointments.length} atendimentos no dia
         </span>
       </div>
+      {view === "day" && (
+        <div className="android-day-agenda hidden">
+          <div className="android-day-heading">
+            <strong>Atendimentos do dia</strong>
+            <span>{dayAppointments.length} agendamentos</span>
+          </div>
+          {dayAppointments.length ? dayAppointments.map((item) => (
+            <button key={item.id} type="button" className="android-appointment"
+              onClick={() => openEditor({ kind: "appointment", id: item.id })}>
+              <span className="android-appointment-time">{item.time}</span>
+              <span className="android-appointment-info">
+                <strong>{data.clients.find((client) => client.id === item.clientId)?.name ?? "Cliente"}</strong>
+                <span>{appointmentServiceNames(item, data.services)}</span>
+                <small>{data.professionals.find((person) => person.id === item.professionalId)?.name ?? "Profissional"}</small>
+              </span>
+              <span className={`status status-${item.status}`}>{statusLabels[item.status]}</span>
+            </button>
+          )) : (
+            <div className="android-agenda-empty">
+              <p>Nenhum atendimento neste dia.</p>
+              <Button variant="outline" onClick={() => openEditor({ kind: "appointment", date: day })}>
+                <Plus /> Novo agendamento
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
       {view === "month" ? (
         <Panel className="agenda-month">
           <div className="month-grid">
@@ -308,7 +343,7 @@ export function AgendaPage({ initialDate }: { initialDate?: string }) {
           </div>
         </Panel>
       ) : (
-        <Panel className="agenda-timeline">
+        <Panel className={`agenda-timeline ${view === "day" ? "desktop-day-timeline" : ""}`}>
           <div
             className={`timeline-header ${view === "week" ? "week-timeline" : ""}`}
             style={{
@@ -463,7 +498,7 @@ export function AgendaPage({ initialDate }: { initialDate?: string }) {
           </div>
         </Panel>
       )}
-      <div className="mt-4">
+      <div className={`mt-4 ${view === "day" ? "desktop-day-summary" : ""}`}>
         <Panel title="Agendamentos do dia" subtitle={dateLabel(day)}>
           {isProfessional && !assignedProfessionalId && (
             <p className="p-4 text-sm text-muted-foreground">

@@ -1,0 +1,187 @@
+html[data-native-app="android"] {
+  overscroll-behavior: none;
+}
+
+html[data-native-app="android"] body {
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: 0;
+}
+
+@media (max-width: 767px) {
+  html[data-native-app="android"] .mobile-bottom-nav {
+    inset: auto 0 0;
+    gap: 0;
+    padding: 3px 8px max(3px, env(safe-area-inset-bottom, 0px));
+    border-top: 1px solid var(--border);
+    background: var(--card);
+    box-shadow: 0 -2px 10px #20203b0b;
+    backdrop-filter: none;
+  }
+  html[data-native-app="android"] .mobile-bottom-nav a,
+  html[data-native-app="android"] .mobile-bottom-nav button {
+    min-height: 48px;
+    gap: 1px;
+    padding: 2px 0;
+    font-size: 11px;
+    line-height: 1.15;
+  }
+  html[data-native-app="android"] .mobile-bottom-nav svg {
+    width: 30px;
+    height: 26px;
+    padding: 4px 6px;
+    border-radius: 20px;
+  }
+  html[data-native-app="android"] .mobile-bottom-nav a.active svg {
+    background: color-mix(in srgb, var(--primary) 13%, transparent);
+  }
+  html[data-native-app="android"] .page-content {
+    padding-bottom: calc(62px + env(safe-area-inset-bottom, 0px));
+  }
+  html[data-native-app="android"] .topbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    height: auto;
+    min-height: 0;
+    gap: 7px 8px;
+    padding: 8px 12px;
+  }
+  html[data-native-app="android"] .topbar-title { grid-column: 1; grid-row: 1; }
+  html[data-native-app="android"] .topbar-right { grid-column: 2; grid-row: 1; }
+  html[data-native-app="android"] .topbar-help { display: none; }
+  html[data-native-app="android"] .global-search {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    width: 100%;
+    min-height: 42px;
+  }
+  html[data-native-app="android"] .agenda-date-strip > div {
+    min-width: 0 !important;
+    gap: 3px;
+  }
+  html[data-native-app="android"] .agenda-date-strip button {
+    min-width: 0;
+    min-height: 52px;
+    padding: 4px 1px;
+    font-size: 11px;
+  }
+  html[data-native-app="android"] .desktop-day-timeline,
+  html[data-native-app="android"] .desktop-day-summary { display: none; }
+  html[data-native-app="android"] .android-day-agenda {
+    display: block;
+    margin-bottom: 18px;
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    background: var(--card);
+    overflow: hidden;
+  }
+  html[data-native-app="android"] .android-day-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 15px 14px;
+    border-bottom: 1px solid var(--border);
+  }
+  html[data-native-app="android"] .android-day-heading span,
+  html[data-native-app="android"] .android-appointment-info small {
+    color: var(--muted-foreground);
+    font-size: 12px;
+  }
+  html[data-native-app="android"] .android-appointment {
+    display: flex;
+    align-items: flex-start;
+    text-align: left;
+    gap: 10px;
+    width: 100%;
+    padding: 14px 12px;
+    border-bottom: 1px solid var(--border);
+  }
+  html[data-native-app="android"] .android-appointment:last-child { border-bottom: 0; }
+  html[data-native-app="android"] .android-appointment-time {
+    flex: 0 0 auto;
+    color: var(--primary);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  html[data-native-app="android"] .android-appointment-info {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    flex-direction: column;
+    gap: 3px;
+    overflow-wrap: anywhere;
+    font-size: 14px;
+  }
+  html[data-native-app="android"] .android-appointment .status {
+    font-size: 10px;
+    padding: 4px 6px;
+  }
+  html[data-native-app="android"] .android-agenda-empty { padding: 18px 14px; }
+  html[data-native-app="android"] .android-agenda-empty p { margin-bottom: 12px; color: var(--muted-foreground); }
+  html[data-native-app="android"] .command-dialog {
+    top: 0 !important;
+    left: 0 !important;
+    transform: none !important;
+    translate: none !important;
+    width: 100vw !important;
+    height: 100dvh !important;
+    max-height: 100dvh !important;
+    border-radius: 0;
+  }
+  html[data-native-app="android"] input,
+  html[data-native-app="android"] textarea,
+  html[data-native-app="android"] select {
+    scroll-margin-block: 80px;
+  }
+
+  html[data-native-app="android"] [role="dialog"] {
+    max-height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 20px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}
+
+html[data-native-app="android"] .charm-bell { position: relative; }
+html[data-native-app="android"] .charm-bell-count {
+  position: absolute;
+  top: 1px;
+  right: 0;
+  min-width: 17px;
+  padding: 1px 4px;
+  border-radius: 20px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-size: 10px;
+  line-height: 15px;
+}
+.charm-notifications {
+  max-height: 85dvh;
+  overflow-y: auto;
+}
+.charm-notification-settings {
+  display: grid;
+  gap: 12px;
+  padding: 14px 0;
+  border-block: 1px solid var(--border);
+}
+.charm-notification-settings label,
+.charm-notification-settings label span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.charm-notification-settings label { justify-content: space-between; font-size: 14px; }
+.charm-notification-settings input { accent-color: var(--primary); }
+.charm-notification-settings .charm-volume input { flex: 1; min-width: 60px; }
+.charm-notification-list { display: grid; gap: 6px; }
+.charm-notification-list button {
+  display: grid;
+  gap: 3px;
+  padding: 12px;
+  text-align: left;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-size: 13px;
+}
+.charm-notification-list button.unread { background: var(--muted); }
+.charm-notification-list small { color: var(--muted-foreground); }
