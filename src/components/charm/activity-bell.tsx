@@ -25,9 +25,14 @@ function ActivityBell({ scope }: { scope: string }) {
   const { data, syncStatus, openEditor } = useCharm();
   const [notices, setNotices] = useState(() => readFeed(scope));
   const [open, setOpen] = useState(false);
+  const [tick, setTick] = useState(0);
   const [desktop, setDesktop] = useState(() => typeof Notification !== "undefined" && Notification.permission === "granted");
   const previous = useRef<CharmData | null>(null);
   const seen = useRef(new Set(notices.map((item) => item.id)));
+  useEffect(() => {
+    const timer = window.setInterval(() => setTick((value) => value + 1), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
   useEffect(() => {
     try { localStorage.setItem(scope, JSON.stringify(notices)); } catch { /* Storage may be unavailable. */ }
   }, [scope, notices]);
@@ -51,7 +56,7 @@ function ActivityBell({ scope }: { scope: string }) {
         try { new Notification(item.title, { body: item.detail, tag: item.id }); } catch { /* Browser may require a service worker. */ }
       });
     }
-  }, [data, syncStatus, currentMembership, desktop]);
+  }, [data, syncStatus, currentMembership, desktop, tick]);
   const unread = notices.filter((item) => !item.read).length;
   const enableDesktop = async () => {
     if (typeof Notification === "undefined") return;
