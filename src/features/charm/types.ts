@@ -128,6 +128,14 @@ export interface CommissionPayment {
   periodEnd: string;
   note: string;
 }
+export interface ProfessionalBonus {
+  id: string;
+  professionalId: string;
+  date: string;
+  amount: number;
+  reason: string;
+  createdAt: string;
+}
 export interface Product {
   id: string;
   name: string;
@@ -220,6 +228,7 @@ export interface CharmData {
   suppliers: Supplier[];
   purchases: ProductPurchase[];
   commissionPayments: CommissionPayment[];
+  professionalBonuses?: ProfessionalBonus[];
   auditLog: AuditEntry[];
   waitingList: WaitingClient[];
   salon: Salon;

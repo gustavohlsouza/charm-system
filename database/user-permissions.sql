@@ -313,6 +313,15 @@ begin
         and coalesce((v_permissions ->> 'finance')::boolean, false)
         then v_data -> 'commissionPayments'
       else '[]'::jsonb end,
+    'professionalBonuses', case
+      when v_role = 'professional' and v_professional_id is not null then (
+        select coalesce(jsonb_agg(entry.value), '[]'::jsonb)
+        from jsonb_array_elements(coalesce(v_data -> 'professionalBonuses', '[]'::jsonb)) as entry(value)
+        where entry.value ->> 'professionalId' = v_professional_id
+      )
+      when v_role <> 'professional' and coalesce((v_permissions ->> 'finance')::boolean, false)
+        then coalesce(v_data -> 'professionalBonuses', '[]'::jsonb)
+      else '[]'::jsonb end,
     'auditLog', case when coalesce((v_permissions ->> 'settings')::boolean, false)
       or coalesce((v_permissions ->> 'access')::boolean, false) then v_data -> 'auditLog' else '[]'::jsonb end,
     'waitingList', case when v_role <> 'professional'
@@ -361,6 +370,7 @@ begin
      or jsonb_typeof(p_payload -> 'suppliers') is distinct from 'array'
      or jsonb_typeof(p_payload -> 'purchases') is distinct from 'array'
      or jsonb_typeof(p_payload -> 'commissionPayments') is distinct from 'array'
+     or (p_payload ? 'professionalBonuses' and jsonb_typeof(p_payload -> 'professionalBonuses') is distinct from 'array')
      or jsonb_typeof(p_payload -> 'auditLog') is distinct from 'array'
      or jsonb_typeof(p_payload -> 'waitingList') is distinct from 'array' then
     raise exception 'Invalid Charm workspace payload' using errcode = '22023';
@@ -512,6 +522,21 @@ begin
             where entry.value ->> 'professionalId' is distinct from v_professional_id
             union all
             select entry.value from jsonb_array_elements(p_payload -> 'commissionPayments') as entry(value)
+            where entry.value ->> 'professionalId' = v_professional_id
+          ) as item
+        )
+      end,
+      'professionalBonuses', case
+        when v_role = 'manager' and coalesce((v_permissions ->> 'settings')::boolean, false) then coalesce(p_payload -> 'professionalBonuses', '[]'::jsonb)
+        when v_role <> 'professional' then coalesce(v_current -> 'professionalBonuses', '[]'::jsonb)
+        when v_professional_id is null then coalesce(v_current -> 'professionalBonuses', '[]'::jsonb)
+        else (
+          select coalesce(jsonb_agg(item.value), '[]'::jsonb)
+          from (
+            select entry.value from jsonb_array_elements(coalesce(v_current -> 'professionalBonuses', '[]'::jsonb)) as entry(value)
+            where entry.value ->> 'professionalId' is distinct from v_professional_id
+            union all
+            select entry.value from jsonb_array_elements(coalesce(p_payload -> 'professionalBonuses', '[]'::jsonb)) as entry(value)
             where entry.value ->> 'professionalId' = v_professional_id
           ) as item
         )

@@ -14,6 +14,7 @@ export function createEmptyWorkspace(): CharmData {
     suppliers: [],
     purchases: [],
     commissionPayments: [],
+    professionalBonuses: [],
     auditLog: [],
     waitingList: [],
     salon: { name: "Meu salão", phone: "", address: "", tagline: "", serviceCatalogVersion: SERVICE_CATALOG_VERSION },
@@ -273,6 +274,7 @@ export function createDemo(today = "2026-12-02"): CharmData {
     ],
     purchases: [],
     commissionPayments: [],
+    professionalBonuses: [],
     auditLog: [],
     waitingList: [],
   };
