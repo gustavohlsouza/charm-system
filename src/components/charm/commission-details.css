@@ -5,6 +5,7 @@
 .commission-page .commission-totals > div {
   padding: 16px;
 }
+.commission-page .commission-totals { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .commission-filters, .commission-list-tools {
   display: flex;
   flex-wrap: wrap;
@@ -68,5 +69,20 @@
 .commission-nav-link { width: calc(100% - 18px); text-align: left; }
 .app-sidebar > nav { min-height: 0; overflow-y: auto; }
 @media (max-width: 767px) {
+  .commission-page .commission-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .commission-page .commission-totals > div:nth-child(3) { border-left: 0; }
+  .commission-page .commission-totals > div:nth-child(n + 3) { border-top: 1px solid var(--border); }
   .commission-totals > div { padding: 9px 7px; }
 }
+.commission-bonus-panel, .commission-bonus-list { display: grid; gap: 12px; padding: 16px; border: 1px solid var(--border); background: var(--card); }
+.commission-bonus-panel { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); align-items: end; }
+.commission-bonus-panel > div:first-child { grid-column: 1 / -1; }
+.commission-bonus-panel h2, .commission-bonus-list h2 { font-size: 16px; font-weight: 650; }
+.commission-bonus-panel p { margin-top: 3px; color: var(--muted-foreground); font-size: 12px; }
+.commission-bonus-panel label { display: grid; gap: 5px; font-size: 12px; color: var(--muted-foreground); }
+.commission-bonus-panel input, .commission-bonus-panel select { width: 100%; min-width: 0; min-height: 40px; padding: 0 10px; border: 1px solid var(--border); background: var(--background); color: var(--foreground); }
+.commission-bonus-submit { min-height: 40px; padding: 0 14px; background: var(--primary); color: var(--primary-foreground); font-weight: 600; }
+.commission-bonus-list article { display: flex; justify-content: space-between; gap: 12px; padding: 12px; border: 1px solid var(--border); }
+.commission-bonus-list article > div { display: grid; gap: 3px; }
+.commission-bonus-list article span { color: var(--muted-foreground); font-size: 12px; }
+.commission-bonus-list article > b { color: var(--primary); white-space: nowrap; }

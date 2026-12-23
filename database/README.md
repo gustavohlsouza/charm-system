@@ -1,5 +1,9 @@
 # Banco do Charm no Supabase
 
+## Bônus semanais da equipe
+
+Para ativar o cadastro e a exibição dos bônus, cole e execute [`migrations/20261222_professional_bonuses.sql`](./migrations/20261222_professional_bonuses.sql) no Supabase → SQL Editor. A migração atualiza as funções RPC do workspace: a gerência registra bônus e cada profissional só recebe os seus. Execute uma vez no projeto Supabase antes de usar a nova tela; sem a migração, o banco rejeitará o campo durante a sincronização.
+
 ## Preparar o banco e o primeiro acesso
 
 1. Abra o projeto correto no Supabase e vá para **SQL Editor**.

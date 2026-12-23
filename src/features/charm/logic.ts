@@ -636,6 +636,9 @@ export function commissionLedger(
         item.date <= end,
     )
     .reduce((sum, item) => sum + appointmentCommission(item, data), 0);
+    const bonuses = (data.professionalBonuses ?? [])
+      .filter((item) => item.professionalId === professionalId && item.date >= start && item.date <= end)
+      .reduce((sum, item) => sum + item.amount, 0);
   const paid = (data.commissionPayments ?? [])
     .filter(
       (item) =>
@@ -644,7 +647,7 @@ export function commissionLedger(
         item.periodEnd === end,
     )
     .reduce((sum, item) => sum + item.amount, 0);
-  return { earned, paid, balance: Math.max(0, earned - paid) };
+    return { earned: earned + bonuses, serviceCommission: earned, bonuses, paid, balance: Math.max(0, earned + bonuses - paid) };
 }
 export const monthRange = (day: string) => {
   const date = parseDay(day);
@@ -652,6 +655,14 @@ export const monthRange = (day: string) => {
     start: `${day.slice(0, 7)}-01`,
     end: localDay(new Date(date.getFullYear(), date.getMonth() + 1, 0)),
   };
+};
+export const weekRange = (day: string) => {
+  const date = parseDay(day);
+  const monday = new Date(date);
+  monday.setDate(date.getDate() - ((date.getDay() + 6) % 7));
+  const sunday = new Date(monday);
+  sunday.setDate(monday.getDate() + 6);
+  return { start: localDay(monday), end: localDay(sunday) };
 };
 export const normalized = (value: string) =>
   value

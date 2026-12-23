@@ -218,6 +218,10 @@ const schema = z.object({
       }),
     )
     .default([]),
+  professionalBonuses: z.array(z.object({
+    id, professionalId: id, date: z.string(), amount: z.number().positive(),
+    reason: z.string().trim().min(1).max(240), createdAt: z.string(),
+  })).default([]),
   auditLog: z
     .array(
       z.object({
