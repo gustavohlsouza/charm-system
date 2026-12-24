@@ -222,6 +222,13 @@ export function ClientsPage() {
                   )}
                 </section>
               )}
+              {selected.photoConsent && selected.photoUrl && /^https?:\/\//i.test(selected.photoUrl) && (
+                <section className="rounded-md border p-3 text-xs">
+                  <h3 className="mb-2 font-medium">Foto de referência autorizada</h3>
+                  <img src={selected.photoUrl} alt="Referência de atendimento autorizada" loading="lazy"
+                    className="max-h-64 max-w-full rounded-md object-contain" />
+                </section>
+              )}
               <div className="mt-3 flex items-center justify-between">
                 <h3 className="text-sm font-medium">Histórico de atendimentos</h3>
                 <Button

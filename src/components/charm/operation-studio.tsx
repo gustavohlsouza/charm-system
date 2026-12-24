@@ -8,6 +8,7 @@ import { emptyManagement, outstanding, shiftDate } from "@/features/charm/manage
 import { cents, clientVisits, creditQuote, emptyCommerce, loyaltyBalance, saleBalance } from "@/features/charm/commerce";
 import type { CharmData, CommerceData, PrepaidSale } from "@/features/charm/types";
 import "./operation-studio.css";
+import { LoyaltyDesk } from "./executive-desk";
 
 type Change = (current: CharmData, commerce: CommerceData) => CharmData;
 export function OperationStudio() {
@@ -130,6 +131,7 @@ export function OperationStudio() {
         {data.appointments.find((a) => a.id === u.appointmentId)?.status !== "concluido" && <button type="button" onClick={() => undoUse(u.id)}>Estornar</button>}</div>)}</div>
     </>}
     {tab === "fidelidade" && <>
+      <LoyaltyDesk />
       <p>Uma visita conta por dia com atendimento concluído. Registre benefícios usando o saldo acumulado.</p>
       <div className="studio-form"><h3>Registrar benefício</h3>
         <label>Cliente<select value={rewardClient} onChange={(e) => setRewardClient(e.target.value)}><option value="">Selecione</option>{data.clients.map((c) => <option key={c.id} value={c.id}>{c.name} · {loyaltyBalance(data,c.id)} visitas</option>)}</select></label>
