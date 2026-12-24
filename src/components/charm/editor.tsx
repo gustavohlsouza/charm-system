@@ -53,6 +53,8 @@ import type {
 } from "@/features/charm/types";
 import { Field } from "./shared";
 import { ClientCommandSummary } from "./client-command-summary";
+import { needsDiscountApproval, servicePrice } from "@/features/charm/workflows";
+import { CommandRequests, CommissionSplitEditor } from "./command-workflows";
 const titles = {
   appointment: "agendamento",
   client: "cliente",
@@ -198,6 +200,7 @@ function CompletedAppointmentView({ appointment }: { appointment: Appointment })
         <DialogFooter>
           <Button variant="outline" onClick={closeEditor}>Fechar</Button>
         </DialogFooter>
+        <CommandRequests appointment={appointment} kind="estorno" />
       </div>
     </>
   );
@@ -232,6 +235,7 @@ function ClientProfileNotice({ client, onEdit }: { client?: Client | undefined; 
 }
 
 function GroupCommandForm({ appointments }: { appointments: Appointment[] }) {
+  const { session: operatorSession } = useAuth();
   const { data, can, update, closeEditor, confirm, openEditor } = useCharm();
   const { currentMembership } = useAuth();
   const canCharge = can("finance") ||
@@ -388,7 +392,7 @@ function GroupCommandForm({ appointments }: { appointments: Appointment[] }) {
               (next, appointment) =>
                 appointment.status === "concluido"
                   ? next
-                  : completeAppointment(next, appointment.id, true),
+                  : completeAppointment(next, appointment.id, true, operatorSession?.user.id),
               paymentsForWorkspace(current),
             ),
           "Todos os atendimentos da comanda foram finalizados.",
@@ -491,6 +495,7 @@ function GroupCommandForm({ appointments }: { appointments: Appointment[] }) {
             </table>
           </div>
         </TabsContent>
+        {appointments.filter((a) => a.status === "concluido").map((a) => <CommandRequests key={a.id} appointment={a} kind="estorno" />)}
         <TabsContent value="payment" className="space-y-5">
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div className="rounded-xl border bg-background p-4 shadow-sm">
@@ -607,6 +612,7 @@ function GroupCommandForm({ appointments }: { appointments: Appointment[] }) {
   );
 }
 function EditorForm({ editor }: { editor: EditorState }) {
+  const { currentMembership } = useAuth();
   const { waitForSync } = useCharm();
   const { data, today, update, closeEditor, saveAppointment, changeStatus, confirm, openEditor } = useCharm();
   const appointment = data.appointments.find((a) => a.id === editor.id);
@@ -617,6 +623,8 @@ function EditorForm({ editor }: { editor: EditorState }) {
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [defaultCommission, setDefaultCommission] = useState(professional?.commission ?? 30);
+  const [priceOverrides, setPriceOverrides] = useState<Record<string,string>>(() =>
+    Object.fromEntries(Object.entries(professional?.priceByService ?? {}).map(([id, value]) => [id,String(value)])));
   const [commissionSearch, setCommissionSearch] = useState("");
   const [commissionCategory, setCommissionCategory] = useState<ServiceCategory | "all">("all");
   const [commissionOverrides, setCommissionOverrides] = useState<Record<string, string>>(() =>
@@ -737,19 +745,19 @@ function EditorForm({ editor }: { editor: EditorState }) {
     return ids.map(
       (serviceId, index) =>
         appointment?.servicePrices?.[index] ??
-        data.services.find((item) => item.id === serviceId)?.price ??
-        0,
+          servicePrice(data, selectedProfessionalId, serviceId),
     );
   });
   const [commandProducts, setCommandProducts] = useState<CommandProductItem[]>(
     appointment?.products ?? [],
   );
   const [discount, setDiscount] = useState(appointment?.discount ?? 0);
+  const [commissionSplit, setCommissionSplit] = useState<NonNullable<Appointment["commissionSplit"]>>(appointment?.commissionSplit ?? []);
   const [discountReason, setDiscountReason] = useState(appointment?.discountReason ?? "");
   const [surcharge, setSurcharge] = useState(appointment?.surcharge ?? 0);
   const initialService = data.services.find((s) => s.id === selectedServiceIds[0]);
   const [duration, setDuration] = useState(appointment?.duration ?? initialService?.duration ?? 60);
-  const [price, setPrice] = useState(appointment?.price ?? initialService?.price ?? 0);
+  const [price, setPrice] = useState(appointment?.price ?? servicePrice(data, selectedProfessionalId, selectedServiceIds[0] ?? ""));
   const [payments, setPayments] = useState<AppointmentPayment[]>(
     appointment?.payments?.length ? appointment.payments : [{ method: "Dinheiro", amount: 0 }],
   );
@@ -788,6 +796,10 @@ function EditorForm({ editor }: { editor: EditorState }) {
         setError("Informe o motivo do desconto antes de salvar.");
         setCommandTab("items");
         return;
+      }
+      if (currentMembership?.role !== "manager" && needsDiscountApproval(data,price+discount-surcharge,discount,appointment?.id)) {
+        setError("Desconto acima de 15% exige aprovação. Salve a comanda sem esse desconto e solicite a aprovação.");
+        setCommandTab("items"); return;
       }
       if (duration <= 0 || duration > 1440 || price < 0) {
         setError("Informe uma duração válida e um preço maior ou igual a zero.");
@@ -832,6 +844,8 @@ function EditorForm({ editor }: { editor: EditorState }) {
         serviceId: selectedServiceIds[0] ?? "",
         serviceIds: selectedServiceIds,
         servicePrices,
+        ...(commissionSplit.length && commissionSplit.some((s) => s.professionalId === selectedProfessionalId) ? { commissionSplit } : {}),
+        ...(appointment?.requests ? { requests: appointment.requests } : {}),
         products: commandProducts,
         serviceUsage:
           appointment?.serviceUsage &&
@@ -1018,6 +1032,8 @@ function EditorForm({ editor }: { editor: EditorState }) {
           ] as const),
         ),
         active: professional?.active ?? true,
+        priceByService: Object.fromEntries(Object.entries(priceOverrides).filter(([,v]) => v.trim() !== "" && Number.isFinite(Number(v)) && Number(v) >= 0)
+          .map(([id,v]) => [id,Number(v)])),
         availability: {
           days: [0, 1, 2, 3, 4, 5, 6].filter((day) => form.get(`workday-${day}`) === "on"),
           start: text("workStart") || "09:00",
@@ -1311,11 +1327,11 @@ function EditorForm({ editor }: { editor: EditorState }) {
                                     servicePrices[index] ?? previous?.price ?? 0;
                                   setServicePrices((current) =>
                                     current.map((value, currentIndex) =>
-                                      currentIndex === index ? next.price : value,
+                                      currentIndex === index ? servicePrice(data, selectedProfessionalId, next.id) : value,
                                     ),
                                   );
                                   setPrice((current) =>
-                                    Number((current - previousLinePrice + next.price).toFixed(2)),
+                                    Number((current - previousLinePrice + servicePrice(data, selectedProfessionalId, next.id)).toFixed(2)),
                                   );
                                   setDuration((current) =>
                                     Math.max(
@@ -1397,8 +1413,8 @@ function EditorForm({ editor }: { editor: EditorState }) {
                         const next = data.services.find((item) => item.active);
                         if (!next) return;
                         setSelectedServiceIds((current) => [...current, next.id]);
-                        setServicePrices((current) => [...current, next.price]);
-                        setPrice((current) => Number((current + next.price).toFixed(2)));
+                        setServicePrices((current) => [...current, servicePrice(data, selectedProfessionalId, next.id)]);
+                        setPrice((current) => Number((current + servicePrice(data, selectedProfessionalId, next.id)).toFixed(2)));
                         setDuration((current) => current + next.duration);
                       }}
                     >
@@ -1550,6 +1566,8 @@ function EditorForm({ editor }: { editor: EditorState }) {
                     <input className="form-select" value={discountReason} onChange={(e) => setDiscountReason(e.target.value)}
                       placeholder="Informe a justificativa" />
                   </Field>}
+                  {appointment && discount > 0 && <CommandRequests appointment={appointment} kind="desconto" discount={discount} />}
+                  {selectedProfessionalId && <CommissionSplitEditor primary={selectedProfessionalId} value={commissionSplit} onChange={setCommissionSplit} />}
                   <Field label="Acréscimo (R$)">
                     <Input
                       type="number"
@@ -1621,7 +1639,16 @@ function EditorForm({ editor }: { editor: EditorState }) {
                   <select
                     name="professionalId"
                     value={selectedProfessionalId}
-                    onChange={(event) => setSelectedProfessionalId(event.target.value)}
+                    onChange={(event) => {
+                      const nextId = event.target.value;
+                      if (!appointment) {
+                        const nextPrices = selectedServiceIds.map((id,i) =>
+                          servicePrices[i] === servicePrice(data,selectedProfessionalId,id) ? servicePrice(data,nextId,id) : servicePrices[i] ?? 0);
+                        setPrice((p) => Number((p + nextPrices.reduce((s,v) => s+v,0) - servicePrices.reduce((s,v) => s+v,0)).toFixed(2)));
+                        setServicePrices(nextPrices);
+                      }
+                      setCommissionSplit([]); setSelectedProfessionalId(nextId);
+                    }}
                     className="form-select"
                   >
                     <option value="">Selecione</option>
@@ -2022,6 +2049,10 @@ function EditorForm({ editor }: { editor: EditorState }) {
                                       className="h-10 w-20 text-right"
                                     />
                                     %
+                                  </label>
+                                  <label className="col-span-2 flex items-center gap-2 text-xs">Preço específico (R$)
+                                    <Input type="number" min="0" step=".01" placeholder={String(item.price)}
+                                      value={priceOverrides[item.id] ?? ""} onChange={(e) => setPriceOverrides((p) => ({ ...p, [item.id]: e.target.value }))} />
                                   </label>
                                 </div>
                               );

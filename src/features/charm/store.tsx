@@ -666,7 +666,7 @@ export function CharmProvider({ children }: { children: ReactNode }) {
             : "O pagamento recebido será lançado no financeiro.",
         action: hasIncome ? "Concluir atendimento" : "Concluir e registrar pagamento",
         onConfirm: () => {
-          update((current) => completeAppointment(current, id, true), "Atendimento concluído.");
+          update((current) => completeAppointment(current, id, true, auth.session?.user.id), "Atendimento concluído.");
         },
         ...(!hasIncome
           ? {

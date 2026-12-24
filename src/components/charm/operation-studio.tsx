@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { Link } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { useCharm } from "@/features/charm/store";
+import { useAuth } from "@/features/charm/auth-context";
 import { appointmentCommissionBreakdown, appointmentServiceIds, money, professionalAvailableMinutes } from "@/features/charm/logic";
 import { emptyManagement, outstanding, shiftDate } from "@/features/charm/management";
 import { cents, clientVisits, creditQuote, emptyCommerce, loyaltyBalance, saleBalance } from "@/features/charm/commerce";
@@ -11,6 +12,7 @@ import "./operation-studio.css";
 type Change = (current: CharmData, commerce: CommerceData) => CharmData;
 export function OperationStudio() {
   const { data, today, update, openEditor } = useCharm();
+  const { session: operator } = useAuth();
   const commerce = data.management?.commerce ?? emptyCommerce();
   const [tab, setTab] = useState<"pendencias" | "creditos" | "fidelidade" | "margem" | "equipe">("pendencias");
   const [clientId, setClient] = useState("");
@@ -44,7 +46,7 @@ export function OperationStudio() {
     const saved = save((current, c) => ({ ...current,
       management: { ...(current.management ?? emptyManagement()), commerce: { ...c, sales: [...c.sales, sale] } },
       cashSessions: method === "Dinheiro" ? current.cashSessions.map((session, index, all) =>
-        session.status === "aberto" && index === all.map((s) => s.status).lastIndexOf("aberto")
+          session.status === "aberto" && index === all.map((s) => s.status === "aberto" && s.operatorId === (operator?.user.id ?? "local")).lastIndexOf(true)
           ? { ...session, movements: [...session.movements, { id: "credito-" + sale.id, type: "entrada" as const,
             amount: value, note: "Venda · " + sale.label, time: new Date().toISOString() }] } : session) : current.cashSessions,
       transactions: [...current.transactions, { id: "credito-" + sale.id, type: "entrada",

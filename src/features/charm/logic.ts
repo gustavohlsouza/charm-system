@@ -319,7 +319,7 @@ function commandIncomeRows(appointment: Appointment, data: CharmData): Transacti
       return rows;
     });
 }
-export function completeAppointment(data: CharmData, id: string, createIncome: boolean): CharmData {
+export function completeAppointment(data: CharmData, id: string, createIncome: boolean, operatorId?: string): CharmData {
   const appointment = data.appointments.find((item) => item.id === id);
   if (!appointment) return data;
   const payments = appointment.payments?.filter((payment) => payment.amount > 0) ?? [];
@@ -382,7 +382,7 @@ export function completeAppointment(data: CharmData, id: string, createIncome: b
       : 0;
   const openSession = [...(data.cashSessions ?? [])]
     .reverse()
-    .find((session) => session.status === "aberto");
+    .find((session) => session.status === "aberto" && (!operatorId || session.operatorId === operatorId));
   const cashSessions =
     openSession && cashPaid > 0
       ? data.cashSessions.map((session) =>
@@ -633,11 +633,14 @@ export function commissionLedger(
     .filter(
       (item) =>
         item.status === "concluido" &&
-        item.professionalId === professionalId &&
+        (item.commissionSplit?.length
+          ? item.commissionSplit.some((share) => share.professionalId === professionalId)
+          : item.professionalId === professionalId) &&
         item.date >= start &&
         item.date <= end,
     )
-    .reduce((sum, item) => sum + appointmentCommission(item, data), 0);
+    .reduce((sum, item) => sum + appointmentCommission(item, data) *
+      (item.commissionSplit?.length ? (item.commissionSplit.find((s) => s.professionalId === professionalId)?.percent ?? 0)/100 : 1), 0);
     const bonuses = (data.professionalBonuses ?? [])
       .filter((item) => item.professionalId === professionalId && item.date >= start && item.date <= end)
       .reduce((sum, item) => sum + item.amount, 0);

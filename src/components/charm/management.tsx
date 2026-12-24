@@ -12,9 +12,11 @@ import "./management.css";
 import { OperationsBoard } from "./operations-board";
 import { OperationStudio } from "./operation-studio";
 import { BusinessInsights } from "./business-insights";
+import { ApprovalCenter } from "./command-workflows";
+import { Operations31 } from "./operations-31";
 
-type Tab = "painel" | "fechamento" | "metas" | "contas" | "operacao" | "indicadores";
-const tabs: [Tab,string][] = [["painel","Painel"],["operacao","Operação"],["indicadores","Planejamento"],["fechamento","Fechamento diário"],["metas","Metas"],["contas","Contas"]];
+type Tab = "painel" | "fechamento" | "metas" | "contas" | "operacao" | "indicadores" | "rotinas";
+const tabs: [Tab,string][] = [["painel","Painel"],["operacao","Operação"],["indicadores","Planejamento"],["rotinas","Rotinas"],["fechamento","Fechamento diário"],["metas","Metas"],["contas","Contas"]];
 export function ManagementPage() {
   const { currentMembership, session } = useAuth();
   const navigate = useNavigate();
@@ -116,6 +118,7 @@ export function ManagementPage() {
     </div>
     {syncStatus !== "synced" && <p className="management-note">Aguarde a sincronização para confirmar os dados do salão.</p>}
     {tab === "operacao" && <OperationStudio />}
+    {tab === "rotinas" && <><ApprovalCenter /><Operations31 /></>}
     {tab === "indicadores" && <BusinessInsights />}
     {tab === "painel" && <>
       <OperationsBoard />

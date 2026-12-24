@@ -9,6 +9,7 @@ import { CommissionSimulator } from "./commission-simulator";
 import "./management.css";
 import { useAuth } from "@/features/charm/auth-context";
 import { useCharm } from "@/features/charm/store";
+import { commissionShare } from "@/features/charm/workflows";
 import {
   appointmentCommission, appointmentCommissionBreakdown, commissionLedger, dateLabel, money, weekRange, normalized,
 } from "@/features/charm/logic";
@@ -33,15 +34,18 @@ export function CommissionDetails() {
   const selected = people.filter((person) => professional || professionalId === "all" || person.id === professionalId);
   const ids = new Set(selected.map((person) => person.id));
   const rows = data.appointments
-    .filter((item) => ids.has(item.professionalId) && item.date >= start && item.date <= end &&
+    .filter((item) => item.date >= start && item.date <= end &&
       (item.status === "concluido" || (includeUpcoming && ["pendente", "confirmado"].includes(item.status))))
-    .map((item) => ({
+    .flatMap((item) => selected.filter((person) => commissionShare(item, person.id) > 0).map((person) => {
+      const share = commissionShare(item,person.id)/100;
+      return {
       item,
+      personId: person.id,
       client: data.clients.find((entry) => entry.id === item.clientId)?.name ?? "Cliente",
-      person: people.find((entry) => entry.id === item.professionalId)?.name ?? "Profissional",
-      breakdown: appointmentCommissionBreakdown(item, data),
-      total: appointmentCommission(item, data),
-    }))
+      person: person.name,
+      breakdown: appointmentCommissionBreakdown(item, data).map((line) => ({ ...line, commission: line.commission*share })),
+      total: appointmentCommission(item, data)*share,
+    }; }))
     .filter((row) => normalized(`${row.client} ${row.person} ${row.breakdown.map((line) => line.serviceName).join(" ")}`).includes(normalized(query.trim())))
     .sort((a, b) => `${b.item.date} ${b.item.time}`.localeCompare(`${a.item.date} ${a.item.time}`));
   const ledger = useMemo(() => selected.reduce((sum, person) => {
@@ -49,8 +53,9 @@ export function CommissionDetails() {
     return { earned: sum.earned + entry.earned, serviceCommission: sum.serviceCommission + entry.serviceCommission,
       bonuses: sum.bonuses + entry.bonuses, paid: sum.paid + entry.paid, balance: sum.balance + entry.balance };
   }, { earned: 0, serviceCommission: 0, bonuses: 0, paid: 0, balance: 0 }), [data, start, end, selected]);
-  const forecast = data.appointments.filter((a) => ids.has(a.professionalId) && a.date >= start && a.date <= end &&
-    ["pendente","confirmado"].includes(a.status)).reduce((sum,a) => sum+appointmentCommission(a,data),0);
+  const forecast = data.appointments.filter((a) => a.date >= start && a.date <= end &&
+    ["pendente","confirmado"].includes(a.status)).reduce((sum,a) => sum+appointmentCommission(a,data) *
+      selected.reduce((share,p) => share+commissionShare(a,p.id)/100,0),0);
   const [payoutPerson, setPayoutPerson] = useState("");
   const [payoutAmount, setPayoutAmount] = useState("");
   const [payoutMethod, setPayoutMethod] = useState("Pix");
@@ -148,10 +153,10 @@ export function CommissionDetails() {
         </div>
         <div className="commission-records">
           {!rows.length && <p className="commission-empty">Nenhum atendimento encontrado neste período.</p>}
-          {rows.map(({ item, client, person, breakdown, total }) => {
+          {rows.map(({ item, client, person, personId, breakdown, total }) => {
             const calculated = breakdown.reduce((sum, line) => sum + line.commission, 0);
             const historicalDifference = item.status === "concluido" && Math.abs(total - calculated) >= 0.01;
-            return <details className="commission-record" key={item.id}>
+            return <details className="commission-record" key={`${item.id}:${personId}`}>
               <summary>
                 <div><strong>{client}</strong><small>{dateLabel(item.date)} · {item.time} · {person}</small></div>
                 <div className="commission-record-total"><b>{money(total)}</b><small>{item.status === "concluido" ? "Gerada" : "Prevista"}</small></div>

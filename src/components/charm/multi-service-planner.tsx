@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { useCharm } from "@/features/charm/store";
 import { availableAppointmentSlots, minutes, money, professionalScheduleForDate } from "@/features/charm/logic";
 import type { Appointment } from "@/features/charm/types";
+import { servicePrice } from "@/features/charm/workflows";
 import "./operation-studio.css";
 
 export function MultiServicePlanner({ day }: { day: string }) {
@@ -34,7 +35,7 @@ export function MultiServicePlanner({ day }: { day: string }) {
       const slot = slots[0];
       if (!slot) { setError("Não há combinação disponível para todos os serviços neste dia."); setProposal([]); return; }
       planned.push({ id: crypto.randomUUID(), clientId, serviceId: id, professionalId: slot.professional.id,
-        date: day, time: slot.time, duration: service.duration, price: service.price, status: "pendente", notes: "" });
+        date: day, time: slot.time, duration: service.duration, price: servicePrice(data,slot.professional.id,id), status: "pendente", notes: "" });
       if (!simultaneous) earliest = minutes(slot.time) + service.duration;
     }
     setError(""); setProposal(planned);
