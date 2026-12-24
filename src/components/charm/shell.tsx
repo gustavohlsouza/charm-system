@@ -39,6 +39,7 @@ import { appointmentServiceNames, dateLabel, normalized } from "@/features/charm
 import { WebActivityBell } from "./activity-bell";
 import { installClickSounds } from "@/native/charm-sound";
 import { EntityEditor, ConfirmationDialog } from "./editor";
+import { ApplyDisplayPreferences } from "./display-preferences";
 const navItems = [
   { label: "Visão geral", to: "/", icon: LayoutDashboard, permission: "dashboard" },
   { label: "Agenda", to: "/agenda", icon: CalendarDays, permission: "agenda" },
@@ -405,6 +406,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </nav>
       </div>
       <EntityEditor />
+      <ApplyDisplayPreferences />
       <ConfirmationDialog />
       <Dialog open={help} onOpenChange={setHelp}>
         <DialogContent className="dialog-scroll">

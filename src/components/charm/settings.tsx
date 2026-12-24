@@ -52,6 +52,7 @@ export function SettingsPage() {
       (current) => ({
         ...current,
         salon: {
+          ...current.salon,
           name: get("name"),
           phone: get("phone"),
           address: get("address"),

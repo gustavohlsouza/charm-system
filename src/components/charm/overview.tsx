@@ -35,6 +35,7 @@ import type { Professional, Service } from "@/features/charm/types";
 import { RevenueChart } from "./charts";
 import { FrontDesk } from "./front-desk";
 import { LiveAttendance } from "./live-attendance";
+import { QuickAccess } from "./display-preferences";
 export function OverviewPage() {
   const { data, today, openEditor, can } = useCharm();
   const { currentMembership } = useAuth();
@@ -108,6 +109,7 @@ export function OverviewPage() {
           <TrendingUp /> Abrir central de gestão <ArrowRight />
         </Button>
       </div>}
+      <QuickAccess />
       {currentMembership?.role === "receptionist" && <FrontDesk />}
       {can("agenda") && <LiveAttendance />}
       {isProfessional && !professionalId && (

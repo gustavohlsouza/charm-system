@@ -40,7 +40,10 @@ export function LiveAttendance() {
         const { visitStage: _stage, visitStageAt: _at, ...rest } = a;
         return rest;
       }
-      return { ...a, visitStage: stage, visitStageAt: new Date().toISOString() };
+      const stamp = new Date().toISOString();
+      return { ...a, visitStage: stage, visitStageAt: stamp,
+        ...(stage === "atendimento" && !a.startedAt ? { startedAt: stamp } : {}),
+        ...(stage === "pagamento" && a.startedAt && !a.endedAt ? { endedAt: stamp } : {}) };
     }) }), "Etapa do atendimento atualizada.");
   };
   const stageOf = (items: Appointment[]) => items.find((a) => a.visitStage)?.visitStage ?? "previsto";

@@ -21,6 +21,7 @@ export function OperationStudio() {
   const [serviceId, setService] = useState("");
   const [label, setLabel] = useState("");
   const [units, setUnits] = useState("1");
+  const [expires, setExpires] = useState("");
   const [amount, setAmount] = useState("");
   const [method, setMethod] = useState("Pix");
   const [saleId, setSale] = useState("");
@@ -43,7 +44,7 @@ export function OperationStudio() {
       setError("Informe cliente, descrição, valor e, para pacotes, serviço e número de sessões."); return;
     }
     const sale: PrepaidSale = { id: crypto.randomUUID(), clientId, kind, label: label.trim(),
-      ...(kind === "pacote" ? { serviceId } : {}), units: count, amount: value, date: today };
+      ...(kind === "pacote" ? { serviceId } : {}), ...(expires ? { expiresAt: expires } : {}), units: count, amount: value, date: today };
     const saved = save((current, c) => ({ ...current,
       management: { ...(current.management ?? emptyManagement()), commerce: { ...c, sales: [...c.sales, sale] } },
       cashSessions: method === "Dinheiro" ? current.cashSessions.map((session, index, all) =>
@@ -54,7 +55,7 @@ export function OperationStudio() {
         description: sale.label + " · " + (current.clients.find((cl) => cl.id === clientId)?.name ?? "Cliente"),
         category: kind === "pacote" ? "Venda de pacote" : "Vale-presente", amount: value, date: today, payment: method }],
     }), "Venda registrada.");
-    if (saved) { setLabel(""); setAmount(""); setUnits("1"); setError(""); }
+    if (saved) { setLabel(""); setAmount(""); setUnits("1"); setExpires(""); setError(""); }
   };
   const selectedSale = commerce.sales.find((s) => s.id === saleId);
   const selectedAppointment = data.appointments.find((a) => a.id === appointmentId);
@@ -116,10 +117,11 @@ export function OperationStudio() {
         {kind === "pacote" && <><label>Serviço<select value={serviceId} onChange={(e) => setService(e.target.value)} required><option value="">Selecione</option>{data.services.filter((s) => s.active).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
           <label>Sessões<input type="number" min="1" step="1" value={units} onChange={(e) => setUnits(e.target.value)} required /></label></>}
         <label>Valor recebido (R$)<input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} required /></label>
+        <label>Validade opcional<input type="date" min={today} value={expires} onChange={(e) => setExpires(e.target.value)} /></label>
         <label>Pagamento<select value={method} onChange={(e) => setMethod(e.target.value)}>{["Pix","Dinheiro","Débito","Crédito","Transferência"].map((m) => <option key={m}>{m}</option>)}</select></label>
         <Button type="submit">Registrar venda</Button>
       </form>
-      <div className="studio-list"><h3>Créditos vendidos</h3>{commerce.sales.map((s) => <div key={s.id}><span>{s.label}<small>{clientName(s.clientId)} · {s.kind}</small></span><b>{s.kind === "vale" ? money(saleBalance(s, commerce)) : saleBalance(s, commerce) + " sessões"}</b></div>)}
+      <div className="studio-list"><h3>Créditos vendidos</h3>{commerce.sales.map((s) => <div key={s.id}><span>{s.label}<small>{clientName(s.clientId)} · {s.kind}{s.expiresAt ? ` · validade ${s.expiresAt}${s.expiresAt < today ? " · vencido" : ""}` : ""}</small></span><b>{s.kind === "vale" ? money(saleBalance(s, commerce)) : saleBalance(s, commerce) + " sessões"}</b></div>)}
         {!commerce.sales.length && <p>Nenhuma venda registrada.</p>}</div>
       <div className="studio-form"><h3>Aplicar crédito à comanda</h3>
         <label>Crédito<select value={saleId} onChange={(e) => { setSale(e.target.value); setAppointment(""); }}><option value="">Selecione</option>{commerce.sales.filter((s) => saleBalance(s, commerce) > 0).map((s) => <option key={s.id} value={s.id}>{clientName(s.clientId)} · {s.label}</option>)}</select></label>

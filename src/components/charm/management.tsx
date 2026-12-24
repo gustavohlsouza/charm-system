@@ -15,9 +15,10 @@ import { BusinessInsights } from "./business-insights";
 import { ApprovalCenter } from "./command-workflows";
 import { Operations31 } from "./operations-31";
 import { ExecutiveDesk } from "./executive-desk";
+import { OperationsDesk } from "./operations-desk";
 
-type Tab = "painel" | "fechamento" | "metas" | "contas" | "operacao" | "indicadores" | "rotinas" | "executivo";
-const tabs: [Tab,string][] = [["painel","Painel"],["executivo","Executivo"],["operacao","Operação"],["indicadores","Planejamento"],["rotinas","Rotinas"],["fechamento","Fechamento diário"],["metas","Metas"],["contas","Contas"]];
+type Tab = "painel" | "fechamento" | "metas" | "contas" | "operacao" | "indicadores" | "rotinas" | "executivo" | "dia";
+const tabs: [Tab,string][] = [["painel","Painel"],["executivo","Executivo"],["operacao","Operação"],["indicadores","Planejamento"],["rotinas","Rotinas"],["dia","Conferências"],["fechamento","Fechamento diário"],["metas","Metas"],["contas","Contas"]];
 export function ManagementPage() {
   const { currentMembership, session } = useAuth();
   const navigate = useNavigate();
@@ -120,6 +121,7 @@ export function ManagementPage() {
     {syncStatus !== "synced" && <p className="management-note">Aguarde a sincronização para confirmar os dados do salão.</p>}
     {tab === "operacao" && <OperationStudio />}
     {tab === "executivo" && <ExecutiveDesk />}
+    {tab === "dia" && <OperationsDesk onOpenAccounts={() => setTab("contas")} />}
     {tab === "rotinas" && <><ApprovalCenter /><Operations31 /></>}
     {tab === "indicadores" && <BusinessInsights />}
     {tab === "painel" && <>

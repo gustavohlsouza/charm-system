@@ -4,6 +4,11 @@ const color = z.enum(["terracotta", "sage", "rose", "gold", "blue"]);
 const id = z.string().min(1);
 const schema = z.object({
   management: z.object({
+    purchaseOrders: z.array(z.object({ id, supplierId: id, productId: id, quantity: z.number().positive(),
+      unitCost: z.number().nonnegative(), date: z.string(), expectedDate: z.string(),
+      status: z.enum(["aberto","recebido","cancelado"]), receivedAt: z.string().optional() })).optional(),
+    commissionClosings: z.array(z.object({ id, start: z.string(), end: z.string(), closedAt: z.string(),
+      actor: z.string(), balances: z.record(z.string(), z.number()) })).optional(),
     loyalty: z.object({
       pointsPerTenReais: z.number().nonnegative(), cashbackPercent: z.number().min(0).max(100),
       pointsForVoucher: z.number().int().positive(), voucherValue: z.number().positive(),
@@ -14,7 +19,7 @@ const schema = z.object({
     commerce: z.object({
       sales: z.array(z.object({ id, clientId: id, kind: z.enum(["pacote", "vale"]),
         label: z.string(), serviceId: id.optional(), units: z.number().positive(),
-        amount: z.number().positive(), date: z.string() })),
+        amount: z.number().positive(), date: z.string(), expiresAt: z.string().optional() })),
       uses: z.array(z.object({ id, saleId: id, appointmentId: id, units: z.number().positive(),
         amount: z.number().positive(), date: z.string() })),
       rewards: z.array(z.object({ id, clientId: id, visits: z.number().int().positive(),
@@ -149,6 +154,10 @@ const schema = z.object({
       financialProcessed: z.boolean().optional(),
       visitStage: z.enum(["aguardando", "atendimento", "pagamento"]).optional(),
       visitStageAt: z.string().optional(),
+      startedAt: z.string().optional(),
+      endedAt: z.string().optional(),
+      resourceIds: z.array(id).optional(),
+      seriesId: id.optional(),
       receiptIssuedAt: z.string().optional(),
       payments: z
         .array(z.object({ method: z.string(), amount: z.number().nonnegative() }))
@@ -295,6 +304,7 @@ const schema = z.object({
     address: z.string(),
     tagline: z.string(),
     serviceCatalogVersion: z.number().int().nonnegative().optional(),
+    resources: z.array(z.object({ id, name: z.string().min(1), active: z.boolean() })).optional(),
   }),
 });
 export function parseCharmData(value: unknown): CharmData {

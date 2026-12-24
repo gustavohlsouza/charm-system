@@ -1490,6 +1490,13 @@
   }
 }
 
+.charm-large-text .page-content { font-size: 1.125rem; }
+.charm-large-text .page-content :is(p, label, small, button, input, select, textarea, td, th) { font-size: max(1rem, 16px) !important; }
+.charm-high-contrast { --muted-foreground: #454258; --border: #77738b; }
+.charm-high-contrast .page-content :is(button, input, select, textarea, a) { border-color: #57536e; }
+.quick-access summary, .settings-section > summary { cursor: pointer; font-weight: 600; }
+:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
+
 @media (max-width: 767px) {
   .mobile-bottom-nav { gap: 3px; padding-inline: max(8px, env(safe-area-inset-left)) max(8px, env(safe-area-inset-right)); }
   .mobile-bottom-nav a, .mobile-bottom-nav button { min-height: 50px; border-radius: 10px; gap: 2px; }

@@ -414,6 +414,7 @@ export function completeAppointment(data: CharmData, id: string, createIncome: b
         ? {
             ...item,
             status: "concluido",
+            ...(item.startedAt && !item.endedAt ? { endedAt: new Date().toISOString() } : {}),
             stockProcessed: true,
             serviceUsage: usage,
             commissionLines: appointment.commissionLines ?? appointmentCommissionBreakdown(appointment, data),
