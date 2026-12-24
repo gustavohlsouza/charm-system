@@ -234,6 +234,7 @@ export interface DailyClosing {
   countedPayments?: Record<string, number>;
 }
 export interface ManagementData {
+  loyalty?: LoyaltyProgram;
   monthlyGoal: number;
   professionalGoals: Record<string, number>;
   weeklyGoal?: number;
@@ -244,6 +245,23 @@ export interface ManagementData {
   reconciliations?: PaymentReconciliation[];
   discountApprovalPercent?: number;
   tasks?: SalonTask[];
+}
+export interface LoyaltyProgram {
+  pointsPerTenReais: number;
+  cashbackPercent: number;
+  pointsForVoucher: number;
+  voucherValue: number;
+  awards: LoyaltyAward[];
+}
+export interface LoyaltyAward {
+  id: string;
+  clientId: string;
+  kind: "cashback" | "pontos";
+  amount: number;
+  points: number;
+  date: string;
+  saleId: string;
+  appointmentId?: string;
 }
 export interface SalonTask {
   id: string;

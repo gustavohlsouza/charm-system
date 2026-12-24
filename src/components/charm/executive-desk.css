@@ -1,0 +1,28 @@
+.executive-desk { display:grid; gap:18px; min-width:0; color:var(--foreground); }
+.executive-desk > header { border-bottom:1px solid var(--border); padding:6px 0 15px; }
+.executive-desk h2 { font-size:clamp(22px,4vw,30px); font-weight:650; letter-spacing:-.035em; }
+.executive-desk h3 { font-size:17px; font-weight:650; letter-spacing:-.015em; }
+.executive-desk p,.executive-desk small { color:var(--muted-foreground); font-size:13px; line-height:1.55; }
+.executive-period,.executive-actions { display:flex; align-items:end; flex-wrap:wrap; gap:10px; }
+.executive-period label { display:grid; gap:5px; font-size:12px; font-weight:550; min-width:0; flex:1 1 135px; }
+.executive-period input,.executive-period select { width:100%; min-width:0; border:1px solid var(--border); border-radius:8px; padding:9px; background:var(--background); color:var(--foreground); }
+.executive-metrics { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; }
+.executive-metrics article { display:grid; gap:6px; padding:15px; border:1px solid var(--border); border-radius:12px; background:var(--card); }
+.executive-metrics span { font-size:12px; color:var(--muted-foreground); }
+.executive-metrics strong { font-size:clamp(18px,3vw,27px); font-weight:650; overflow-wrap:anywhere; }
+.executive-section { display:grid; gap:10px; padding:16px 0; border-top:1px solid var(--border); }
+.executive-list { display:grid; }
+.executive-list > div { display:flex; align-items:center; justify-content:space-between; gap:12px; border-bottom:1px solid var(--border); padding:11px 0; font-size:13px; }
+.executive-list span { min-width:0; }
+.executive-list small { display:block; }
+.executive-list b { flex-shrink:0; font-variant-numeric:tabular-nums; }
+.executive-list progress { display:block; width:min(220px,100%); height:6px; margin-top:6px; accent-color:var(--primary); }
+.executive-actions a { color:var(--primary); font-size:13px; text-decoration:underline; text-underline-offset:3px; }
+.executive-message { display:block; width:100%; min-height:72px; margin-top:5px; border:1px solid var(--border); border-radius:8px; padding:9px; background:var(--background); }
+.executive-desk :focus-visible { outline:2px solid var(--primary); outline-offset:2px; }
+@media(max-width:700px) {
+  .executive-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .executive-metrics article { padding:11px; }
+  .executive-period > button { min-height:42px; }
+  .executive-list > div { align-items:start; }
+}

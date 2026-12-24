@@ -1490,6 +1490,19 @@
   }
 }
 
+@media (max-width: 767px) {
+  .mobile-bottom-nav { gap: 3px; padding-inline: max(8px, env(safe-area-inset-left)) max(8px, env(safe-area-inset-right)); }
+  .mobile-bottom-nav a, .mobile-bottom-nav button { min-height: 50px; border-radius: 10px; gap: 2px; }
+  .mobile-bottom-nav a.active { background: color-mix(in srgb, var(--primary) 9%, var(--card)); }
+  .mobile-bottom-nav a.active svg { stroke-width: 2.5; }
+  .page-content .management-tabs, .page-content .studio-tabs {
+    flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin;
+    padding-bottom: 8px;
+  }
+  .management-tabs > button, .studio-tabs > button { flex-shrink: 0; white-space: nowrap; min-height: 40px; }
+  .executive-period input, .executive-period select, .executive-message { font-size: 16px; }
+}
+
 /* Visual language: polished salon studio, with deep botanical ink and a citrus accent. */
 :root {
   --radius: 12px;

@@ -4,6 +4,13 @@ const color = z.enum(["terracotta", "sage", "rose", "gold", "blue"]);
 const id = z.string().min(1);
 const schema = z.object({
   management: z.object({
+    loyalty: z.object({
+      pointsPerTenReais: z.number().nonnegative(), cashbackPercent: z.number().min(0).max(100),
+      pointsForVoucher: z.number().int().positive(), voucherValue: z.number().positive(),
+      awards: z.array(z.object({ id, clientId: id, kind: z.enum(["cashback","pontos"]),
+        amount: z.number().positive(), points: z.number().nonnegative(), date: z.string(), saleId: id,
+        appointmentId: id.optional() })),
+    }).optional(),
     commerce: z.object({
       sales: z.array(z.object({ id, clientId: id, kind: z.enum(["pacote", "vale"]),
         label: z.string(), serviceId: id.optional(), units: z.number().positive(),

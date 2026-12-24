@@ -7,8 +7,9 @@ import { campaignLink, clientSegments, dailyReceipts, returnSuggestions, stockFo
 import { emptyManagement, managementMetrics } from "@/features/charm/management";
 import { dateLabel, money } from "@/features/charm/logic";
 import "./operation-studio.css";
+import { ClientRelations } from "./client-relations";
 
-type Tab = "resultados" | "retornos" | "campanhas" | "conciliacao" | "compras";
+type Tab = "resultados" | "retornos" | "campanhas" | "conciliacao" | "compras" | "clientes";
 export function BusinessInsights() {
   const { data, today, update, openEditor } = useCharm();
   const { session } = useAuth();
@@ -21,6 +22,8 @@ export function BusinessInsights() {
   const [productId, setProduct] = useState("");
   const [quantity, setQuantity] = useState("");
   const [reason, setReason] = useState("Consumo interno");
+  const [countedProduct, setCountedProduct] = useState("");
+  const [countedQuantity, setCountedQuantity] = useState("");
   const [error, setError] = useState("");
   const metrics = managementMetrics(data,today);
   const expected = dailyReceipts(data,date,method);
@@ -58,14 +61,32 @@ export function BusinessInsights() {
     }, "Saída de estoque registrada.");
     if (saved) { setQuantity(""); setError(""); }
   };
+  const inventoryCount = (e: FormEvent) => {
+    e.preventDefault();
+    const quantity = Number(countedQuantity.replace(",","."));
+    if (!countedProduct || !countedQuantity.trim() || !Number.isFinite(quantity) || quantity < 0) {
+      setError("Selecione o produto e informe a quantidade contada."); return;
+    }
+    const saved = update((current) => {
+      const item = current.products.find((p) => p.id === countedProduct);
+      if (!item || item.quantity === quantity) return current;
+      const difference = quantity-item.quantity;
+      return { ...current, products: current.products.map((p) => p.id === item.id ? { ...p, quantity } : p),
+        stockMovements: [...current.stockMovements, { id: crypto.randomUUID(), productId: item.id,
+          type: difference > 0 ? "entrada" : "saida", quantity: Math.abs(difference), date: today,
+          reason: `Inventário físico · saldo anterior ${item.quantity} · contado ${quantity}` }] };
+    }, "Inventário conferido.");
+    if (saved) { setCountedQuantity(""); setError(""); }
+  };
   const campaign = (name: string) => segment === "birthday" ? `Olá, ${name}! O salão ${data.salon.name} deseja um mês de aniversário especial. Será um prazer receber você!`
     : segment === "recurring" ? `Olá, ${name}! Obrigado por fazer parte da história do ${data.salon.name}. Quer reservar seu próximo atendimento?`
       : `Olá, ${name}! Sentimos sua falta no ${data.salon.name}. Gostaria de marcar um horário?`;
   return <section className="charm-studio insights-studio">
     <header><h2>Indicadores e planejamento</h2><p>Conferências e sugestões para a gerência.</p></header>
-    <div className="studio-tabs">{([["resultados","Resultados"],["retornos","Retornos"],["campanhas","Campanhas"],["conciliacao","Conciliação"],["compras","Estoque e compras"]] as const)
+    <div className="studio-tabs">{([["resultados","Resultados"],["clientes","Relacionamento"],["retornos","Retornos"],["campanhas","Campanhas"],["conciliacao","Conciliação"],["compras","Estoque e compras"]] as const)
       .map(([id,label]) => <button type="button" aria-pressed={tab === id} key={id} onClick={() => { setTab(id); setError(""); }}>{label}</button>)}</div>
     {error && <p role="alert" className="studio-error">{error}</p>}
+    {tab === "clientes" && <ClientRelations />}
     {tab === "resultados" && <>
       <div className="insight-metrics">{[["Recebido no mês",money(metrics.income)],["Despesas",money(metrics.expenses)],
         ["Saldo de caixa",money(metrics.income-metrics.expenses)],["Mês anterior até hoje",money(metrics.previousIncome)],
@@ -113,6 +134,12 @@ export function BusinessInsights() {
         <span>{product.name}<small>Saldo {product.quantity} · saídas {used}{daysLeft === null ? "" : " · cerca de "+Math.floor(daysLeft)+" dias"}</small></span><b>Comprar {reorder}</b></div>)}
         {!forecast.length && <p>Nenhuma reposição sugerida.</p>}</div>
       <Link to="/estoque">Abrir compras e estoque</Link>
+      <form className="studio-form" onSubmit={inventoryCount}><h3>Conferir inventário físico</h3>
+        <label>Produto<select value={countedProduct} onChange={(e) => setCountedProduct(e.target.value)} required><option value="">Selecione</option>
+          {data.products.map((p) => <option key={p.id} value={p.id}>{p.name} · saldo {p.quantity}</option>)}</select></label>
+        <label>Quantidade contada<input inputMode="decimal" value={countedQuantity} onChange={(e) => setCountedQuantity(e.target.value)} required /></label>
+        <Button type="submit">Registrar contagem</Button>
+      </form>
       <form className="studio-form" onSubmit={consume}><h3>Registrar saída de material</h3>
         <label>Produto<select value={productId} onChange={(e) => setProduct(e.target.value)} required><option value="">Selecione</option>{data.products.map((p) => <option key={p.id} value={p.id}>{p.name} · {p.quantity}</option>)}</select></label>
         <label>Quantidade<input inputMode="decimal" value={quantity} onChange={(e) => setQuantity(e.target.value)} required /></label>
