@@ -13,6 +13,7 @@ export interface Client {
   colorFormula?: string;
   photoUrl?: string;
   photoConsent?: boolean;
+  marketingConsent?: boolean;
 }
 export interface Professional {
   id: string;
@@ -42,6 +43,7 @@ export interface Service {
   color: Color;
   active: boolean;
   productUsage?: CommandProductItem[];
+  returnDays?: number;
 }
 export interface AppointmentPayment {
   method: string;
@@ -99,6 +101,8 @@ export interface Appointment {
   discountReason?: string;
   financialProcessed?: boolean;
   receiptIssuedAt?: string;
+  visitStage?: "aguardando" | "atendimento" | "pagamento";
+  visitStageAt?: string;
   payments?: AppointmentPayment[];
   professionalId: string;
   date: string;
@@ -220,6 +224,17 @@ export interface ManagementData {
   plans: ManagementPlan[];
   closings: DailyClosing[];
   commerce?: CommerceData;
+  reconciliations?: PaymentReconciliation[];
+}
+export interface PaymentReconciliation {
+  id: string;
+  date: string;
+  method: string;
+  expected: number;
+  actual: number;
+  reference: string;
+  actor: string;
+  createdAt: string;
 }
 export interface PrepaidSale {
   id: string;

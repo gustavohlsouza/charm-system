@@ -34,10 +34,15 @@ import { PageHeading, StatCard, Panel, AppointmentTable, EmptyState } from "./sh
 import type { Professional, Service } from "@/features/charm/types";
 import { RevenueChart } from "./charts";
 import { FrontDesk } from "./front-desk";
+import { LiveAttendance } from "./live-attendance";
 export function OverviewPage() {
   const { data, today, openEditor, can } = useCharm();
   const { currentMembership } = useAuth();
   const isProfessional = currentMembership?.role === "professional";
+  const roleTitle = currentMembership?.role === "manager" ? "Visão da gerência"
+    : currentMembership?.role === "supervisor" ? "Visão da supervisão"
+      : currentMembership?.role === "receptionist" ? "Central da recepção"
+        : isProfessional ? "Meu dia de atendimento" : "Visão geral";
   const professionalId = currentMembership?.professional_id ?? "";
   const scopedAppointments = isProfessional
     ? data.appointments.filter((item) => professionalId && item.professionalId === professionalId)
@@ -89,7 +94,7 @@ export function OverviewPage() {
   return (
     <>
       <PageHeading
-        title="Um belo dia para cuidar."
+        title={roleTitle}
         subtitle={`Confira o que espera por você nesta ${dateLabel(today, { weekday: "long" })}.`}
         action={
           <Button className="h-10" disabled={isProfessional && !professionalId} onClick={() => openEditor({ kind: "appointment" })}>
@@ -104,6 +109,7 @@ export function OverviewPage() {
         </Button>
       </div>}
       {currentMembership?.role === "receptionist" && <FrontDesk />}
+      {can("agenda") && <LiveAttendance />}
       {isProfessional && !professionalId && (
         <Panel title="Perfil profissional não vinculado">
           <p className="p-4 text-sm text-muted-foreground">

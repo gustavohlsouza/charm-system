@@ -280,6 +280,9 @@ export function ClientsPage() {
                                         <span className="ml-auto">{money(appointment.price)}</span>
                                       </div>
                                       <div className="mt-1"><StatusBadge status={appointment.status} /></div>
+                                      {(appointment.payments ?? []).map((payment,i) => <p key={i} className="text-xs text-muted-foreground">
+                                        {payment.method.startsWith("Crédito pré-pago") ? "Crédito pré-pago" : payment.method} · {money(payment.amount)}
+                                      </p>)}
                                     </div>
                                   ))}
                                 </div>

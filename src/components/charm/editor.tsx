@@ -852,6 +852,8 @@ function EditorForm({ editor }: { editor: EditorState }) {
         price,
         status,
         notes: text("notes"),
+        ...(appointment?.visitStage ? { visitStage: appointment.visitStage } : {}),
+        ...(appointment?.visitStageAt ? { visitStageAt: appointment.visitStageAt } : {}),
       };
       if (status === "cancelado" && originalStatus !== "cancelado") {
         confirm({
@@ -951,6 +953,7 @@ function EditorForm({ editor }: { editor: EditorState }) {
         colorFormula: text("colorFormula"),
         ...(text("photoUrl") ? { photoUrl: text("photoUrl") } : {}),
         photoConsent: form.get("photoConsent") === "on",
+        marketingConsent: form.get("marketingConsent") === "on",
       };
       success = update(
         (current) => ({
@@ -1043,6 +1046,7 @@ function EditorForm({ editor }: { editor: EditorState }) {
         price: number("price"),
         color,
         active: service?.active ?? true,
+        ...(Number(text("returnDays")) > 0 ? { returnDays: Number(text("returnDays")) } : {}),
         productUsage: data.products.flatMap((product) => {
           const quantity = Number(text(`usage-${product.id}`));
           return quantity > 0 ? [{ productId: product.id, quantity, unitPrice: 0 }] : [];
@@ -1909,6 +1913,7 @@ function EditorForm({ editor }: { editor: EditorState }) {
                 <Input name="photoUrl" type="url" defaultValue={client?.photoUrl ?? ""} placeholder="https://..." />
               </Field>
               <label className="full"><input type="checkbox" name="photoConsent" defaultChecked={client?.photoConsent ?? false} /> Cliente autorizou o uso da foto de referência</label>
+              <label className="full"><input type="checkbox" name="marketingConsent" defaultChecked={client?.marketingConsent ?? false} /> Cliente autorizou mensagens de novidades e campanhas</label>
             </>
           )}
           {editor.kind === "professional" && (
@@ -2252,6 +2257,9 @@ function EditorForm({ editor }: { editor: EditorState }) {
           )}
           {editor.kind === "service" && (
             <>
+              <Field label="Intervalo sugerido para retorno (dias)">
+                <Input name="returnDays" type="number" min="1" max="365" step="1" defaultValue={service?.returnDays ?? ""} placeholder="Opcional" />
+              </Field>
               <Field label="Nome do serviço *" full>
                 <Input name="name" required defaultValue={service?.name ?? ""} />
               </Field>

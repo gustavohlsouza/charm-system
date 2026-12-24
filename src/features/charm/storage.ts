@@ -17,6 +17,9 @@ const schema = z.object({
     professionalGoals: z.record(z.string(), z.number().nonnegative()),
     weeklyGoal: z.number().nonnegative().optional(),
     professionalWeeklyGoals: z.record(z.string(), z.number().nonnegative()).optional(),
+    reconciliations: z.array(z.object({ id, date: z.string(), method: z.string(),
+      expected: z.number().nonnegative(), actual: z.number().nonnegative(), reference: z.string(),
+      actor: z.string(), createdAt: z.string() })).optional(),
     plans: z.array(z.object({
       id, type: z.enum(["pagar", "receber"]), description: z.string(), amount: z.number().positive(),
       dueDate: z.string(), status: z.enum(["aberto", "quitado"]), settledAt: z.string().optional(),
@@ -42,6 +45,7 @@ const schema = z.object({
       colorFormula: z.string().optional(),
       photoUrl: z.string().url().optional(),
       photoConsent: z.boolean().optional(),
+      marketingConsent: z.boolean().optional(),
     }),
   ),
   professionals: z.array(
@@ -78,6 +82,7 @@ const schema = z.object({
       price: z.number().nonnegative(),
       color,
       active: z.boolean(),
+      returnDays: z.number().int().positive().optional(),
       productUsage: z
         .array(
           z.object({
@@ -126,6 +131,8 @@ const schema = z.object({
       })).optional(),
       discountReason: z.string().optional(),
       financialProcessed: z.boolean().optional(),
+      visitStage: z.enum(["aguardando", "atendimento", "pagamento"]).optional(),
+      visitStageAt: z.string().optional(),
       receiptIssuedAt: z.string().optional(),
       payments: z
         .array(z.object({ method: z.string(), amount: z.number().nonnegative() }))
