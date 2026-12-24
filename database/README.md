@@ -1,5 +1,9 @@
 # Banco do Charm no Supabase
 
+## Planejamento e atendimento ao vivo
+
+O painel ao vivo usa os registros de agenda existentes. Intervalos de retorno e autorizações de campanhas ficam nos cadastros. As conferências de recebimentos são gravadas em `management`. Para bancos antigos, aplique a migração de gestão `migrations/20261223_operations_workspace.sql` antes de usar a central. A conciliação é manual com o extrato e os links de confirmação abrem uma resposta no WhatsApp do salão configurado em Configurações.
+
 ## Operação, pacotes e vales
 
 Os registros de pacotes, vales, benefícios e metas semanais ficam dentro de `management`, no workspace existente. Para bancos que ainda não receberam a atualização da gestão, execute a migração `migrations/20261223_operations_workspace.sql` indicada abaixo. As vendas e os usos de créditos são registrados pela gerência. O valor recebido na venda entra no financeiro; o uso do crédito na comanda não gera uma segunda entrada.

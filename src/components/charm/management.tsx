@@ -11,9 +11,10 @@ import { PageHeading } from "./shared";
 import "./management.css";
 import { OperationsBoard } from "./operations-board";
 import { OperationStudio } from "./operation-studio";
+import { BusinessInsights } from "./business-insights";
 
-type Tab = "painel" | "fechamento" | "metas" | "contas" | "operacao";
-const tabs: [Tab,string][] = [["painel","Painel"],["operacao","Operação"],["fechamento","Fechamento diário"],["metas","Metas"],["contas","Contas"]];
+type Tab = "painel" | "fechamento" | "metas" | "contas" | "operacao" | "indicadores";
+const tabs: [Tab,string][] = [["painel","Painel"],["operacao","Operação"],["indicadores","Planejamento"],["fechamento","Fechamento diário"],["metas","Metas"],["contas","Contas"]];
 export function ManagementPage() {
   const { currentMembership, session } = useAuth();
   const navigate = useNavigate();
@@ -115,6 +116,7 @@ export function ManagementPage() {
     </div>
     {syncStatus !== "synced" && <p className="management-note">Aguarde a sincronização para confirmar os dados do salão.</p>}
     {tab === "operacao" && <OperationStudio />}
+    {tab === "indicadores" && <BusinessInsights />}
     {tab === "painel" && <>
       <OperationsBoard />
       <div className="management-actions">

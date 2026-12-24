@@ -49,6 +49,8 @@ export function CommissionDetails() {
     return { earned: sum.earned + entry.earned, serviceCommission: sum.serviceCommission + entry.serviceCommission,
       bonuses: sum.bonuses + entry.bonuses, paid: sum.paid + entry.paid, balance: sum.balance + entry.balance };
   }, { earned: 0, serviceCommission: 0, bonuses: 0, paid: 0, balance: 0 }), [data, start, end, selected]);
+  const forecast = data.appointments.filter((a) => ids.has(a.professionalId) && a.date >= start && a.date <= end &&
+    ["pendente","confirmado"].includes(a.status)).reduce((sum,a) => sum+appointmentCommission(a,data),0);
   const [payoutPerson, setPayoutPerson] = useState("");
   const [payoutAmount, setPayoutAmount] = useState("");
   const [payoutMethod, setPayoutMethod] = useState("Pix");
@@ -123,6 +125,7 @@ export function CommissionDetails() {
         </section>
         {start > end && <p role="alert">A data inicial deve ser anterior à final.</p>}
         <div className="commission-totals">
+          <div><span>Prevista em agendamentos</span><strong>{money(forecast)}</strong></div>
           <div><span>Comissões dos serviços</span><strong>{money(ledger.serviceCommission)}</strong></div>
           <div><span>Bônus</span><strong>{money(ledger.bonuses)}</strong></div>
           <div><span>Repassada</span><strong>{money(ledger.paid)}</strong></div>
