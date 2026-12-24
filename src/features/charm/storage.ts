@@ -4,8 +4,19 @@ const color = z.enum(["terracotta", "sage", "rose", "gold", "blue"]);
 const id = z.string().min(1);
 const schema = z.object({
   management: z.object({
+    commerce: z.object({
+      sales: z.array(z.object({ id, clientId: id, kind: z.enum(["pacote", "vale"]),
+        label: z.string(), serviceId: id.optional(), units: z.number().positive(),
+        amount: z.number().positive(), date: z.string() })),
+      uses: z.array(z.object({ id, saleId: id, appointmentId: id, units: z.number().positive(),
+        amount: z.number().positive(), date: z.string() })),
+      rewards: z.array(z.object({ id, clientId: id, visits: z.number().int().positive(),
+        reason: z.string().min(1), date: z.string() })),
+    }).optional(),
     monthlyGoal: z.number().nonnegative(),
     professionalGoals: z.record(z.string(), z.number().nonnegative()),
+    weeklyGoal: z.number().nonnegative().optional(),
+    professionalWeeklyGoals: z.record(z.string(), z.number().nonnegative()).optional(),
     plans: z.array(z.object({
       id, type: z.enum(["pagar", "receber"]), description: z.string(), amount: z.number().positive(),
       dueDate: z.string(), status: z.enum(["aberto", "quitado"]), settledAt: z.string().optional(),
@@ -15,6 +26,7 @@ const schema = z.object({
       id, date: z.string(), savedAt: z.string(), actor: z.string(),
       income: z.number(), expenses: z.number(), commissions: z.number(), pending: z.number(),
       discounts: z.number(), completed: z.number(), payments: z.record(z.string(), z.number()),
+      countedPayments: z.record(z.string(), z.number().nonnegative()).optional(),
     })),
   }).optional(),
   clients: z.array(
@@ -28,6 +40,8 @@ const schema = z.object({
       allergies: z.string().optional(),
       preferences: z.string().optional(),
       colorFormula: z.string().optional(),
+      photoUrl: z.string().url().optional(),
+      photoConsent: z.boolean().optional(),
     }),
   ),
   professionals: z.array(

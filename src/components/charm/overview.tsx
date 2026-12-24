@@ -33,6 +33,7 @@ import {
 import { PageHeading, StatCard, Panel, AppointmentTable, EmptyState } from "./shared";
 import type { Professional, Service } from "@/features/charm/types";
 import { RevenueChart } from "./charts";
+import { FrontDesk } from "./front-desk";
 export function OverviewPage() {
   const { data, today, openEditor, can } = useCharm();
   const { currentMembership } = useAuth();
@@ -102,6 +103,7 @@ export function OverviewPage() {
           <TrendingUp /> Abrir central de gestão <ArrowRight />
         </Button>
       </div>}
+      {currentMembership?.role === "receptionist" && <FrontDesk />}
       {isProfessional && !professionalId && (
         <Panel title="Perfil profissional não vinculado">
           <p className="p-4 text-sm text-muted-foreground">

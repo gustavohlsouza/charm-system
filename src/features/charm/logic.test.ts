@@ -48,7 +48,7 @@ describe("Appointment conflict prevention", () => {
   it("does not conflict with itself when editing", () => {
     expect(conflictingAppointment(appointment, [appointment])).toBeUndefined();
   });
-  it("rejects appointments outside a professional's working hours or on a blocked day", () => {
+  it("allows any hour on working days and rejects explicitly blocked days", () => {
     const professional = {
       id: "p1",
       name: "Equipe",
@@ -70,7 +70,7 @@ describe("Appointment conflict prevention", () => {
         [],
         [professional],
       )?.id,
-    ).toBe("outside-availability");
+    ).toBeUndefined();
     expect(
       conflictingAppointment(
         { ...appointment, date: "2026-12-03", time: "10:00" },

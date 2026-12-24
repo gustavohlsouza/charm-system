@@ -52,6 +52,7 @@ import type {
   EditorState,
 } from "@/features/charm/types";
 import { Field } from "./shared";
+import { ClientCommandSummary } from "./client-command-summary";
 const titles = {
   appointment: "agendamento",
   client: "cliente",
@@ -416,6 +417,9 @@ function GroupCommandForm({ appointments }: { appointments: Appointment[] }) {
             ? "Todos os atendimentos desta comanda foram finalizados; seus serviços, valores e horários não podem mais ser alterados."
             : "Atendimentos já finalizados ficam bloqueados para edição. Os demais ainda podem ser ajustados."}
         </div>
+      )}
+      {client && (
+        <ClientCommandSummary client={client} appointments={appointments} />
       )}
       {client && (
         <ClientProfileNotice
@@ -945,6 +949,8 @@ function EditorForm({ editor }: { editor: EditorState }) {
         allergies: text("allergies"),
         preferences: text("preferences"),
         colorFormula: text("colorFormula"),
+        ...(text("photoUrl") ? { photoUrl: text("photoUrl") } : {}),
+        photoConsent: form.get("photoConsent") === "on",
       };
       success = update(
         (current) => ({
@@ -1899,6 +1905,10 @@ function EditorForm({ editor }: { editor: EditorState }) {
                   placeholder="Produtos, tonalidade e proporção usadas"
                 />
               </Field>
+              <Field label="Link da foto de referência (opcional)" full>
+                <Input name="photoUrl" type="url" defaultValue={client?.photoUrl ?? ""} placeholder="https://..." />
+              </Field>
+              <label className="full"><input type="checkbox" name="photoConsent" defaultChecked={client?.photoConsent ?? false} /> Cliente autorizou o uso da foto de referência</label>
             </>
           )}
           {editor.kind === "professional" && (
