@@ -38,6 +38,7 @@ import { useAuth } from "@/features/charm/auth-context";
 import { appointmentServiceNames, dateLabel, normalized } from "@/features/charm/logic";
 import { EntityEditor, ConfirmationDialog } from "./editor";
 import { AndroidNotificationCenter } from "@/native/notification-center";
+import { ApplyDisplayPreferences } from "./display-preferences";
 const navItems = [
   { label: "Visão geral", to: "/", icon: LayoutDashboard, permission: "dashboard" },
   { label: "Agenda", to: "/agenda", icon: CalendarDays, permission: "agenda" },
@@ -404,6 +405,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </nav>
       </div>
       <EntityEditor />
+      <ApplyDisplayPreferences />
       <ConfirmationDialog />
       <Dialog open={help} onOpenChange={setHelp}>
         <DialogContent className="dialog-scroll">

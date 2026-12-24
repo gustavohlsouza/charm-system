@@ -19,6 +19,7 @@ import { charmAuth } from "./supabase-client";
 import { watchWorkspace } from "./workspace-live";
 import { mergeWorkspace } from "./workspace-merge";
 import { buildHistory } from "./business-history";
+import { resourceConflict } from "./daily-operations";
 import type { Appointment, AppointmentSaveResult, CharmData, EditorState, Status } from "./types";
 interface Confirmation {
   title: string;
@@ -446,6 +447,14 @@ export function CharmProvider({ children }: { children: ReactNode }) {
     allowConflict = false,
   ): Promise<AppointmentSaveResult> => {
     const previous = dataRef.current.appointments.find((item) => item.id === appointment.id);
+    if (previous) appointment = { ...appointment,
+      ...(previous.resourceIds && !appointment.resourceIds ? { resourceIds: previous.resourceIds } : {}),
+      ...(previous.seriesId ? { seriesId: previous.seriesId } : {}),
+      ...(previous.startedAt ? { startedAt: previous.startedAt } : {}),
+      ...(previous.endedAt ? { endedAt: previous.endedAt } : {}),
+    };
+    if (resourceConflict(appointment,dataRef.current.appointments))
+      return { kind: "error", message: "Uma sala ou equipamento selecionado já está reservado nesse horário." };
     const commissionInputsChanged = Boolean(
       previous &&
       (previous.professionalId !== appointment.professionalId ||

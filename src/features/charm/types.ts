@@ -108,6 +108,10 @@ export interface Appointment {
   receiptIssuedAt?: string;
   visitStage?: "aguardando" | "atendimento" | "pagamento";
   visitStageAt?: string;
+  startedAt?: string;
+  endedAt?: string;
+  resourceIds?: string[];
+  seriesId?: string;
   payments?: AppointmentPayment[];
   professionalId: string;
   date: string;
@@ -207,6 +211,16 @@ export interface Salon {
   address: string;
   tagline: string;
   serviceCatalogVersion?: number;
+  resources?: SalonResource[];
+}
+export interface SalonResource { id: string; name: string; active: boolean }
+export interface PurchaseOrder {
+  id: string; supplierId: string; productId: string; quantity: number; unitCost: number;
+  date: string; expectedDate: string; status: "aberto" | "recebido" | "cancelado"; receivedAt?: string;
+}
+export interface CommissionClosing {
+  id: string; start: string; end: string; closedAt: string; actor: string;
+  balances: Record<string, number>;
 }
 export interface ManagementPlan {
   id: string;
@@ -234,6 +248,8 @@ export interface DailyClosing {
   countedPayments?: Record<string, number>;
 }
 export interface ManagementData {
+  purchaseOrders?: PurchaseOrder[];
+  commissionClosings?: CommissionClosing[];
   loyalty?: LoyaltyProgram;
   monthlyGoal: number;
   professionalGoals: Record<string, number>;
@@ -291,6 +307,7 @@ export interface PrepaidSale {
   units: number;
   amount: number;
   date: string;
+  expiresAt?: string;
 }
 export interface CreditUse {
   id: string;

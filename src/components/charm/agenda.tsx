@@ -9,6 +9,7 @@ import { ProfessionalAgenda } from "./professional-agenda";
 import { BookingCalendar } from "./booking-calendar";
 import { AgendaSuggestions } from "./agenda-suggestions";
 import { MultiServicePlanner } from "./multi-service-planner";
+import { AgendaRoutines } from "./agenda-routines";
 
 export function AgendaPage({ initialDate }: { initialDate?: string | undefined }) {
   const { currentMembership } = useAuth();
@@ -94,6 +95,7 @@ function SalonAgendaPage({ initialDate }: { initialDate?: string | undefined }) 
         professionalId={activeProfessionalId} />
       {!isProfessional && <AgendaSuggestions day={day} />}
       {!isProfessional && <MultiServicePlanner day={day} />}
+      {!isProfessional && <details className="settings-section"><summary>Recorrências, recursos e espera</summary><AgendaRoutines day={day} /></details>}
       <Panel
         title="Lembretes próximos"
         subtitle={`${upcomingReminders.length} atendimentos nos próximos 7 dias. Abra uma mensagem pronta no WhatsApp ou confirme a presença.`}

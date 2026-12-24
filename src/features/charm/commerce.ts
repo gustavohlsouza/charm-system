@@ -16,6 +16,7 @@ export function loyaltyBalance(data: CharmData, clientId: string) {
     .filter((r) => r.clientId === clientId).reduce((sum, r) => sum + r.visits, 0));
 }
 export function creditQuote(sale: PrepaidSale, commerce: CommerceData, appointment: Appointment, data: CharmData) {
+  if (sale.expiresAt && appointment.date > sale.expiresAt) return null;
   if (appointment.clientId !== sale.clientId || ["concluido", "cancelado", "faltou"].includes(appointment.status)) return null;
   if (commerce.uses.some((u) => u.saleId === sale.id && u.appointmentId === appointment.id)) return null;
   const due = cents(appointment.price - (appointment.payments ?? []).reduce((s, p) => s + p.amount, 0));
