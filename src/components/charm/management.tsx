@@ -9,6 +9,7 @@ import { closingSnapshot, emptyManagement, managementMetrics, outstanding, shift
 import type { ManagementData, ManagementPlan } from "@/features/charm/types";
 import { PageHeading } from "./shared";
 import "./management.css";
+import { OperationsBoard } from "./operations-board";
 
 type Tab = "painel" | "fechamento" | "metas" | "contas";
 const tabs: [Tab,string][] = [["painel","Painel"],["fechamento","Fechamento diário"],["metas","Metas"],["contas","Contas"]];
@@ -110,6 +111,7 @@ export function ManagementPage() {
     </div>
     {syncStatus !== "synced" && <p className="management-note">Aguarde a sincronização para confirmar os dados do salão.</p>}
     {tab === "painel" && <>
+      <OperationsBoard />
       <div className="management-actions">
         <Button onClick={() => openEditor({ kind: "appointment" })}><Plus /> Agendar</Button>
         <Button variant="outline" onClick={() => openEditor({ kind: "transaction" })}>Novo lançamento</Button>

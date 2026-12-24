@@ -8,6 +8,7 @@ import { useCharm } from "@/features/charm/store";
 import type { CharmData } from "@/features/charm/types";
 import { appointmentNotices, visibleAppointments, type ActivityNotice } from "@/features/charm/activity-notifications";
 import { workspaceNotices } from "@/features/charm/workspace-activity";
+import { bonusNotices, operationalNotices } from "@/features/charm/operational-notices";
 import { playCharmSound, setSoundPreferences } from "@/native/charm-sound";
 
 type SoundPreferences = { sound: boolean; volume: number; vibration: boolean };
@@ -27,7 +28,7 @@ export function WebActivityBell() {
 
 function ActivityBell({ scope }: { scope: string }) {
   const { currentMembership } = useAuth();
-  const { data, syncStatus, openEditor } = useCharm();
+  const { data, today, syncStatus, openEditor } = useCharm();
   const [notices, setNotices] = useState(() => readFeed(scope));
   const [open, setOpen] = useState(false);
   const [tick, setTick] = useState(0);
@@ -60,6 +61,8 @@ function ActivityBell({ scope }: { scope: string }) {
     const fresh = [
       ...appointmentNotices(new Map(oldAppointments.map((item) => [item.id, item])), appointments, data),
       ...workspaceNotices(before, data, currentMembership.role, currentMembership.permissions),
+      ...operationalNotices(data, today, currentMembership.role, currentMembership.permissions),
+      ...bonusNotices(before, data),
     ].filter((item) => !seen.current.has(item.id));
     if (!fresh.length) return;
     fresh.forEach((item) => seen.current.add(item.id));
@@ -74,7 +77,7 @@ function ActivityBell({ scope }: { scope: string }) {
         try { new Notification(item.title, { body: item.detail, tag: item.id }); } catch { /* Browser may require a service worker. */ }
       });
     }
-  }, [data, syncStatus, currentMembership, desktop, sound, tick]);
+  }, [data, today, syncStatus, currentMembership, desktop, sound, tick]);
   const unread = notices.filter((item) => !item.read).length;
   const enableDesktop = async () => {
     if (typeof Notification === "undefined") return;

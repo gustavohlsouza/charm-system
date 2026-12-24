@@ -2,7 +2,7 @@
 
 ## Bônus semanais da equipe
 
-Para ativar o cadastro e a exibição dos bônus, cole e execute [`migrations/20261222_professional_bonuses.sql`](./migrations/20261222_professional_bonuses.sql) no Supabase → SQL Editor. A migração atualiza as funções RPC do workspace: a gerência registra bônus e cada profissional só recebe os seus. Execute uma vez no projeto Supabase antes de usar a nova tela; sem a migração, o banco rejeitará o campo durante a sincronização.
+Para a versão com a Central de gestão e os indicadores semanais, execute uma vez [20261223_operations_workspace.sql](./migrations/20261223_operations_workspace.sql) no SQL Editor. Essa migração inclui os bônus e a persistência de metas, contas e conferências da gestão. Ela substitui a migração de bônus anterior.
 
 ## Preparar o banco e o primeiro acesso
 

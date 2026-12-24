@@ -1,6 +1,8 @@
 import { useMemo, useState } from "react";
+import { shiftDate } from "@/features/charm/management";
 import { toast } from "sonner";
 import "./commission-details.css";
+import "./operations-board.css";
 import { DateInput } from "./date-input";
 import { PageHeading } from "./shared";
 import { CommissionSimulator } from "./commission-simulator";
@@ -12,7 +14,7 @@ import {
 } from "@/features/charm/logic";
 
 export function CommissionDetails() {
-  const { data, today, can, update } = useCharm();
+  const { data, today, can, update, confirm } = useCharm();
   const { currentMembership } = useAuth();
   const range = weekRange(today);
   const [start, setStart] = useState(range.start);
@@ -44,8 +46,34 @@ export function CommissionDetails() {
     .sort((a, b) => `${b.item.date} ${b.item.time}`.localeCompare(`${a.item.date} ${a.item.time}`));
   const ledger = useMemo(() => selected.reduce((sum, person) => {
     const entry = commissionLedger(data, person.id, start, end);
-    return { earned: sum.earned + entry.earned, paid: sum.paid + entry.paid, balance: sum.balance + entry.balance };
-  }, { earned: 0, paid: 0, balance: 0 }), [data, start, end, selected]);
+    return { earned: sum.earned + entry.earned, serviceCommission: sum.serviceCommission + entry.serviceCommission,
+      bonuses: sum.bonuses + entry.bonuses, paid: sum.paid + entry.paid, balance: sum.balance + entry.balance };
+  }, { earned: 0, serviceCommission: 0, bonuses: 0, paid: 0, balance: 0 }), [data, start, end, selected]);
+  const [payoutPerson, setPayoutPerson] = useState("");
+  const [payoutAmount, setPayoutAmount] = useState("");
+  const [payoutMethod, setPayoutMethod] = useState("Pix");
+  const moveWeek = (days: number) => { const next = weekRange(shiftDate(start, days)); setStart(next.start); setEnd(next.end); };
+  const registerPayout = () => {
+    const person = people.find((p) => p.id === payoutPerson);
+    const amount = Number(payoutAmount.replace(",", "."));
+    const balance = person ? commissionLedger(data, person.id, start, end).balance : 0;
+    if (!person || !Number.isFinite(amount) || amount <= 0 || amount > balance || start > end) {
+      toast.error("Selecione o profissional e informe um valor até o saldo em aberto."); return;
+    }
+    confirm({ title: "Confirmar repasse semanal?", description: `${money(amount)} para ${person.name}, de ${dateLabel(start)} a ${dateLabel(end)}.`,
+      action: "Registrar repasse", onConfirm: () => {
+        const id = crypto.randomUUID();
+        const saved = update((current) => {
+          const available = commissionLedger(current, person.id, start, end).balance;
+          if (amount > available) return current;
+          return { ...current, commissionPayments: [...(current.commissionPayments ?? []), {
+            id, professionalId: person.id, amount, date: today, periodStart: start, periodEnd: end, note: `Repasse semanal · ${payoutMethod}`,
+          }], transactions: [{ id, type: "despesa", description: `Repasse · ${person.name}`, category: "Comissões",
+            amount, date: today, payment: payoutMethod, professionalId: person.id, commissionPeriodStart: start, commissionPeriodEnd: end }, ...current.transactions] };
+        }, "Repasse registrado.");
+        if (saved) setPayoutAmount("");
+      } });
+  };
   const bonuses = (data.professionalBonuses ?? []).filter((item) => ids.has(item.professionalId) && item.date >= start && item.date <= end)
     .sort((a, b) => b.date.localeCompare(a.date));
   const addBonus = () => {
@@ -67,6 +95,7 @@ export function CommissionDetails() {
       <PageHeading title="Comissões semanais" subtitle="Acompanhe comissões dos serviços e bônus por semana." />
       {currentMembership?.role === "manager" && <CommissionSimulator />}
       <div className="commission-content">
+        <div className="commission-week-nav"><button type="button" onClick={() => moveWeek(-7)}>← Semana anterior</button><button type="button" onClick={() => { setStart(range.start); setEnd(range.end); }}>Semana atual</button><button type="button" onClick={() => moveWeek(7)}>Próxima semana →</button></div>
         <div className="commission-filters">
           <label>Semana · início <DateInput value={start} onChange={(event) => setStart(event.target.value)} /></label>
           <label>Semana · fim <DateInput value={end} onChange={(event) => setEnd(event.target.value)} /></label>
@@ -77,6 +106,21 @@ export function CommissionDetails() {
             </select>
           </label>}
         </div>
+        {currentMembership?.role === "manager" && <section className="commission-bonus-panel">
+          <div><h2>Conferência e repasse semanal</h2><p>Confira o saldo de cada profissional e registre pagamentos parciais ou totais.</p></div>
+          {selected.map((person) => { const entry = commissionLedger(data, person.id, start, end); return <div className="commission-week-row" key={person.id}><strong>{person.name}</strong><span>Serviços {money(entry.serviceCommission)} · Bônus {money(entry.bonuses)} · Pago {money(entry.paid)}</span><b>{money(entry.balance)} em aberto</b></div>; })}
+          <label>Profissional<select value={payoutPerson} onChange={(e) => setPayoutPerson(e.target.value)}><option value="">Selecione</option>{people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+          <label>Valor do repasse<input inputMode="decimal" value={payoutAmount} onChange={(e) => setPayoutAmount(e.target.value)} placeholder="0,00" /></label>
+          <label>Forma de pagamento<select value={payoutMethod} onChange={(e) => setPayoutMethod(e.target.value)}>{["Pix","Dinheiro","Transferência","Outro"].map((m) => <option key={m}>{m}</option>)}</select></label>
+          <button type="button" className="commission-bonus-submit" onClick={registerPayout}>Registrar repasse</button>
+        </section>}
+        <section className="commission-bonus-list"><h2>Histórico de repasses do período</h2>
+          {(data.commissionPayments ?? []).filter((p) => ids.has(p.professionalId) && p.periodStart === start && p.periodEnd === end)
+            .sort((a,b) => b.date.localeCompare(a.date)).map((p) => <article key={p.id}>
+              <div><strong>{people.find((person) => person.id === p.professionalId)?.name ?? "Profissional"}</strong><span>{dateLabel(p.date)} · {p.note}</span></div><b>{money(p.amount)}</b>
+            </article>)}
+          {!(data.commissionPayments ?? []).some((p) => ids.has(p.professionalId) && p.periodStart === start && p.periodEnd === end) && <p className="commission-empty">Nenhum repasse registrado neste período.</p>}
+        </section>
         {start > end && <p role="alert">A data inicial deve ser anterior à final.</p>}
         <div className="commission-totals">
           <div><span>Comissões dos serviços</span><strong>{money(ledger.serviceCommission)}</strong></div>
