@@ -313,6 +313,9 @@ begin
         and coalesce((v_permissions ->> 'finance')::boolean, false)
         then v_data -> 'commissionPayments'
       else '[]'::jsonb end,
+    'management', case when coalesce((v_permissions ->> 'settings')::boolean, false)
+      then coalesce(v_data -> 'management', '{"monthlyGoal":0,"professionalGoals":{},"plans":[],"closings":[]}'::jsonb)
+      else '{"monthlyGoal":0,"professionalGoals":{},"plans":[],"closings":[]}'::jsonb end,
     'professionalBonuses', case
       when v_role = 'professional' and v_professional_id is not null then (
         select coalesce(jsonb_agg(entry.value), '[]'::jsonb)
@@ -526,6 +529,9 @@ begin
           ) as item
         )
       end,
+      'management', case when coalesce((v_permissions ->> 'settings')::boolean, false)
+        then coalesce(p_payload -> 'management', v_current -> 'management', '{"monthlyGoal":0,"professionalGoals":{},"plans":[],"closings":[]}'::jsonb)
+        else coalesce(v_current -> 'management', '{"monthlyGoal":0,"professionalGoals":{},"plans":[],"closings":[]}'::jsonb) end,
       'professionalBonuses', case
         when v_role = 'manager' and coalesce((v_permissions ->> 'settings')::boolean, false) then coalesce(p_payload -> 'professionalBonuses', '[]'::jsonb)
         when v_role <> 'professional' then coalesce(v_current -> 'professionalBonuses', '[]'::jsonb)

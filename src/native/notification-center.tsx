@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { useAuth } from "@/features/charm/auth-context";
 import { useCharm } from "@/features/charm/store";
 import { workspaceNotices } from "@/features/charm/workspace-activity";
+import { bonusNotices, operationalNotices } from "@/features/charm/operational-notices";
 import type { Appointment, CharmData } from "@/features/charm/types";
 import { enableAndroidPush, listenAndroidPush } from "./push";
 import { playCharmSound, setSoundPreferences } from "./charm-sound";
@@ -55,7 +56,7 @@ export function AndroidNotificationCenter() {
 
 function NotificationCenter({ scope }: { scope: string }) {
   const { currentMembership } = useAuth();
-  const { data, syncStatus, can, openEditor } = useCharm();
+  const { data, today, syncStatus, can, openEditor } = useCharm();
   const [notices, setNotices] = useState(() => readLocal<ActivityNotice[]>(scope, []));
   const [preferences, setPreferences] = useState(() => {
     const saved = readLocal<Partial<Preferences>>(`${scope}:preferences`, {});
@@ -172,11 +173,14 @@ function NotificationCenter({ scope }: { scope: string }) {
     if (syncStatus !== "synced" || !currentMembership) return;
     const appointments = can("agenda") ? visibleAppointments(data, currentMembership.role, currentMembership.professional_id) : [];
     const previous = baseline.current ?? new Map(appointments.map((item) => [item.id, item]));
-    const changes = baselineData.current
-      ? workspaceNotices(baselineData.current, data, currentMembership.role, currentMembership.permissions)
+    const previousData = baselineData.current;
+    const changes = previousData
+      ? workspaceNotices(previousData, data, currentMembership.role, currentMembership.permissions)
       : [];
     baselineData.current = data;
-    const fresh = [...appointmentNotices(previous, appointments, data), ...changes]
+    const fresh = [...appointmentNotices(previous, appointments, data), ...changes,
+      ...operationalNotices(data, today, currentMembership.role, currentMembership.permissions),
+      ...(previousData ? bonusNotices(previousData, data) : [])]
       .filter((notice) => !seen.current.has(notice.id));
     baseline.current = new Map(appointments.map((item) => [item.id, item]));
     if (!fresh.length) return;

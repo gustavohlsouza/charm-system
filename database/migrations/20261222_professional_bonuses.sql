@@ -1,4 +1,7 @@
--- Execute in Supabase SQL Editor. Back up the workspace first.\nbegin;\n\ncreate or replace function public.get_salon_workspace(p_salon_id uuid)
+-- Execute no Supabase SQL Editor.
+begin;
+
+create or replace function public.get_salon_workspace(p_salon_id uuid)
 returns jsonb
 language plpgsql
 stable
@@ -146,6 +149,9 @@ begin
         and coalesce((v_permissions ->> 'finance')::boolean, false)
         then v_data -> 'commissionPayments'
       else '[]'::jsonb end,
+    'management', case when coalesce((v_permissions ->> 'settings')::boolean, false)
+      then coalesce(v_data -> 'management', '{"monthlyGoal":0,"professionalGoals":{},"plans":[],"closings":[]}'::jsonb)
+      else '{"monthlyGoal":0,"professionalGoals":{},"plans":[],"closings":[]}'::jsonb end,
     'professionalBonuses', case
       when v_role = 'professional' and v_professional_id is not null then (
         select coalesce(jsonb_agg(entry.value), '[]'::jsonb)
@@ -163,7 +169,9 @@ begin
   );
   return jsonb_build_object('version', v_version, 'data', v_result);
 end;
-$$;\n\ncreate or replace function public.save_salon_workspace(
+$$;
+
+create or replace function public.save_salon_workspace(
   p_salon_id uuid,
   p_expected_version bigint,
   p_payload jsonb
@@ -357,6 +365,9 @@ begin
           ) as item
         )
       end,
+      'management', case when coalesce((v_permissions ->> 'settings')::boolean, false)
+        then coalesce(p_payload -> 'management', v_current -> 'management', '{"monthlyGoal":0,"professionalGoals":{},"plans":[],"closings":[]}'::jsonb)
+        else coalesce(v_current -> 'management', '{"monthlyGoal":0,"professionalGoals":{},"plans":[],"closings":[]}'::jsonb) end,
       'professionalBonuses', case
         when v_role = 'manager' and coalesce((v_permissions ->> 'settings')::boolean, false) then coalesce(p_payload -> 'professionalBonuses', '[]'::jsonb)
         when v_role <> 'professional' then coalesce(v_current -> 'professionalBonuses', '[]'::jsonb)
@@ -405,201 +416,4 @@ begin
 end;
 $$;
 
-create or replace function public.create_salon_workspace(p_payload jsonb)
-returns uuid
-language plpgsql
-security definer
-set search_path = ''
-as $$
-declare
-  v_user_id uuid := (select auth.uid());
-  v_salon_id uuid;
-  v_salon jsonb := p_payload -> 'salon';
-  v_email text;
-begin
-  if v_user_id is null then raise exception 'Authentication required' using errcode = '42501'; end if;
-  if exists (select 1 from public.salon_members where user_id = v_user_id and status = 'active') then
-    raise exception 'User already belongs to a salon' using errcode = '23505';
-  end if;
-  if jsonb_typeof(p_payload) is distinct from 'object'
-     or jsonb_typeof(v_salon) is distinct from 'object'
-     or jsonb_typeof(p_payload -> 'clients') is distinct from 'array'
-     or jsonb_typeof(p_payload -> 'professionals') is distinct from 'array'
-     or jsonb_typeof(p_payload -> 'services') is distinct from 'array'
-     or jsonb_typeof(p_payload -> 'appointments') is distinct from 'array'
-     or jsonb_typeof(p_payload -> 'transactions') is distinct from 'array'
-     or jsonb_typeof(p_payload -> 'products') is distinct from 'array' then
-    raise exception 'Invalid Charm workspace payload' using errcode = '22023';
-  end if;
-  select email into v_email from auth.users where id = v_user_id;
-  insert into public.salons (name, phone, address, tagline)
-  values (
-    coalesce(nullif(btrim(v_salon ->> 'name'), ''), 'Meu salão'),
-    coalesce(v_salon ->> 'phone', ''), coalesce(v_salon ->> 'address', ''), coalesce(v_salon ->> 'tagline', '')
-  ) returning id into v_salon_id;
-  insert into public.salon_members (salon_id, user_id, email, display_name, role, status)
-  values (v_salon_id, v_user_id, coalesce(v_email, ''), coalesce(v_salon ->> 'managerName', ''), 'manager', 'active');
-  insert into public.salon_workspace (salon_id, payload, updated_by)
-  values (v_salon_id, p_payload, v_user_id);
-  return v_salon_id;
-end;
-$$;
-
-create or replace function public.list_salon_members(p_salon_id uuid)
-returns table (
-  member_id uuid, email text, display_name text, role text, permissions jsonb,
-  status text, professional_id text, created_at timestamptz
-)
-language plpgsql
-security definer
-set search_path = ''
-as $$
-begin
-  if not public.can_manage_salon_access(p_salon_id) then
-    raise exception 'Only managers with access permission can manage users' using errcode = '42501';
-  end if;
-  return query
-    select member.user_id, coalesce(nullif(member.email, ''), account.email, ''), member.display_name,
-      member.role, member.permissions, member.status, member.professional_id, member.created_at
-    from public.salon_members as member
-    left join auth.users as account on account.id = member.user_id
-    where member.salon_id = p_salon_id
-    union all
-    select invite.id, invite.email, invite.display_name, invite.role, invite.permissions,
-      'invited'::text, invite.professional_id, invite.created_at
-    from public.salon_invites as invite
-    where invite.salon_id = p_salon_id and invite.status = 'pending';
-end;
-$$;
-
-create or replace function public.prepare_salon_invitation(
-  p_salon_id uuid, p_email text, p_display_name text, p_role text,
-  p_permissions jsonb, p_professional_id text default null
-)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
-declare
-  v_email text := lower(btrim(p_email));
-  v_user_id uuid;
-  v_invite_id uuid;
-begin
-  if not public.can_manage_salon_access(p_salon_id) then
-    raise exception 'Only managers with access permission can invite users' using errcode = '42501';
-  end if;
-  if p_role not in ('manager', 'supervisor', 'receptionist', 'professional')
-     or not public.valid_charm_permissions(coalesce(p_permissions, '{}'::jsonb))
-     or v_email !~* '^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$' then
-    raise exception 'Invalid member details or permissions' using errcode = '22023';
-  end if;
-  select id into v_user_id from auth.users where lower(email) = v_email limit 1;
-  if v_user_id is not null then
-    insert into public.salon_members (salon_id, user_id, email, display_name, role, permissions, status, professional_id)
-    values (p_salon_id, v_user_id, v_email, coalesce(p_display_name, ''), p_role, p_permissions, 'active', p_professional_id)
-    on conflict (salon_id, user_id) do update
-      set email = excluded.email, display_name = excluded.display_name, role = excluded.role,
-          permissions = excluded.permissions, status = 'active', professional_id = excluded.professional_id;
-    return jsonb_build_object('needs_invite', false, 'user_id', v_user_id);
-  end if;
-  insert into public.salon_invites (salon_id, email, display_name, role, permissions, professional_id, created_by)
-  values (p_salon_id, v_email, coalesce(p_display_name, ''), p_role, p_permissions, p_professional_id, (select auth.uid()))
-  on conflict (salon_id, email) do update
-    set display_name = excluded.display_name, role = excluded.role, permissions = excluded.permissions,
-        professional_id = excluded.professional_id, status = 'pending', created_by = excluded.created_by,
-        created_at = now()
-  returning id into v_invite_id;
-  return jsonb_build_object('needs_invite', true, 'invite_id', v_invite_id);
-end;
-$$;
-
-create or replace function public.cancel_salon_invitation(p_invite_id uuid)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
-declare v_salon_id uuid;
-begin
-  select salon_id into v_salon_id from public.salon_invites where id = p_invite_id and status = 'pending';
-  if v_salon_id is null or not public.can_manage_salon_access(v_salon_id) then
-    raise exception 'Invitation access denied' using errcode = '42501';
-  end if;
-  update public.salon_invites set status = 'cancelled' where id = p_invite_id;
-end;
-$$;
-
-create or replace function public.update_salon_member(
-  p_salon_id uuid, p_user_id uuid, p_role text, p_permissions jsonb,
-  p_status text, p_professional_id text default null
-)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
-declare v_role text;
-begin
-  if not public.can_manage_salon_access(p_salon_id) then
-    raise exception 'Only managers with access permission can update users' using errcode = '42501';
-  end if;
-  if p_role not in ('manager', 'supervisor', 'receptionist', 'professional')
-     or p_status not in ('active', 'disabled')
-     or not public.valid_charm_permissions(coalesce(p_permissions, '{}'::jsonb)) then
-    raise exception 'Invalid member role, status, or permissions' using errcode = '22023';
-  end if;
-  select role into v_role from public.salon_members where salon_id = p_salon_id and user_id = p_user_id;
-  if v_role is null then raise exception 'Member not found' using errcode = 'P0002'; end if;
-  if v_role = 'manager'
-     and (p_role <> 'manager' or p_status <> 'active' or p_permissions ->> 'access' = 'false')
-     and (select count(*) from public.salon_members
-          where salon_id = p_salon_id and user_id <> p_user_id
-            and role = 'manager' and status = 'active'
-            and coalesce(permissions ->> 'access', 'true') <> 'false') = 0 then
-    raise exception 'At least one active manager must remain' using errcode = '23514';
-  end if;
-  update public.salon_members
-  set role = p_role, permissions = p_permissions, status = p_status, professional_id = p_professional_id
-  where salon_id = p_salon_id and user_id = p_user_id;
-end;
-$$;
-
-create or replace function public.accept_salon_invite()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
-begin
-  insert into public.salon_members (salon_id, user_id, email, display_name, role, permissions, status, professional_id)
-  select invite.salon_id, new.id, invite.email, invite.display_name, invite.role, invite.permissions, 'active', invite.professional_id
-  from public.salon_invites as invite
-  where invite.status = 'pending' and lower(invite.email) = lower(new.email)
-  on conflict (salon_id, user_id) do update
-    set email = excluded.email, display_name = excluded.display_name, role = excluded.role,
-        permissions = excluded.permissions, status = 'active', professional_id = excluded.professional_id;
-  update public.salon_invites set status = 'accepted'
-  where status = 'pending' and lower(email) = lower(new.email);
-  return new;
-end;
-$$;
-
-drop trigger if exists charm_accept_salon_invite on auth.users;
-create trigger charm_accept_salon_invite
-  after insert on auth.users
-  for each row execute function public.accept_salon_invite();
-
-revoke all on function public.valid_charm_permissions(jsonb) from public, anon, authenticated;
-revoke all on function public.effective_salon_permissions(uuid) from public, anon;
-revoke all on function public.has_salon_permission(uuid, text) from public, anon;
-revoke all on function public.can_manage_salon_access(uuid) from public, anon, authenticated;
-revoke all on function public.is_salon_member(uuid) from public, anon;
-revoke all on function public.my_salon_memberships() from public, anon;
-revoke all on function public.get_salon_workspace(uuid) from public, anon;
-revoke all on function public.create_salon_workspace(jsonb) from public, anon;
-revoke all on function public.save_salon_workspace(uuid, bigint, jsonb) from public, anon;
-revoke all on function public.list_salon_members(uuid) from public, anon;
-revoke all on function public.prepare_salon_invitation(uuid, text, text, text, jsonb, text) from public, anon;
-revoke all on function public.cancel_salon_invitation(uuid) from public, anon;
-revoke all on function public.update_salon_member(uuid, uuid, text, jsonb, text, text) from public, anon;\n\ncommit;\n
+commit;

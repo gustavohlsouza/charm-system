@@ -1,0 +1,23 @@
+.operations-board { display: grid; gap: 16px; margin: 16px 0; }
+.operations-grid { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 12px; }
+.operations-grid > article { display: grid; align-content: start; gap: 8px; padding: 16px; border: 1px solid var(--border); background: var(--card); border-radius: 12px; min-width: 0; }
+.operations-grid strong { font-size: clamp(18px,2vw,26px); }
+.operations-grid small, .operations-grid article > span, .operations-grid p, .operations-row small { color: var(--muted-foreground); font-size: 12px; }
+.operations-panels { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.operations-panels h3 { font-size: 16px; font-weight: 650; }
+.operations-row, .commission-week-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 13px; flex-wrap: wrap; }
+.operations-row span, .operations-row small { display: block; }
+.operations-board a, .commission-week-nav button { color: var(--primary); font-size: 13px; }
+.commission-week-nav { display: flex; gap: 12px; flex-wrap: wrap; }
+.commission-week-row { grid-column: 1 / -1; }
+.commission-week-row span { color: var(--muted-foreground); }
+@media(max-width: 800px) { .operations-grid { grid-template-columns: repeat(2,minmax(0,1fr)); } .operations-panels { grid-template-columns: 1fr; } }
+@media(max-width: 420px) { .operations-grid > article { padding: 10px; } }
+.agenda-suggestions { margin: 16px 0; }
+@media(max-width: 767px) {
+  .commission-week-nav { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 5px; }
+  .commission-week-nav button { min-height: 42px; border: 1px solid var(--border); border-radius: 8px; padding: 5px; }
+  .commission-week-row { display: grid; gap: 4px; }
+  .operations-row button { min-height: 40px; }
+  .operations-grid > article { overflow-wrap: anywhere; }
+}
