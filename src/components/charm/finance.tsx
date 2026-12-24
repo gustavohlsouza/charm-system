@@ -3,10 +3,13 @@ import { Plus, ArrowDownLeft, ArrowUpRight, Wallet, Percent, Pencil, Trash2 } fr
 import { Button } from "@/components/ui/button";
 import { DateInput } from "./date-input";
 import { useCharm } from "@/features/charm/store";
+import { useAuth } from "@/features/charm/auth-context";
 import { money, dateLabel, monthRange, periodTotals } from "@/features/charm/logic";
 import { PageHeading, StatCard, Panel, EmptyState, Field, IconButton } from "./shared";
 export function FinancePage() {
   const { data, today, openEditor, update, confirm } = useCharm();
+  const { session, currentMembership } = useAuth();
+  const operatorId = session?.user.id ?? "local";
   const defaults = monthRange(today);
   const [startValue, setStart] = useState<string | null>(null);
   const [endValue, setEnd] = useState<string | null>(null);
@@ -32,7 +35,7 @@ export function FinancePage() {
   const categories = [...new Set(data.transactions.map((t) => t.category))].sort();
   const activeCash = [...(data.cashSessions ?? [])]
     .reverse()
-    .find((session) => session.status === "aberto");
+    .find((session) => session.status === "aberto" && (session.operatorId === operatorId || (!session.operatorId && operatorId === "local")));
   const expectedCash = activeCash
     ? activeCash.openingBalance +
       activeCash.movements.reduce(
@@ -64,6 +67,7 @@ export function FinancePage() {
   const todayCommissions = periodTotals(data, today, today).commissions;
   const openCash = (event: React.FormEvent) => {
     event.preventDefault();
+    if (activeCash || !Number.isFinite(Number(openingCash)) || Number(openingCash) < 0) return;
     update(
       (current) => ({
         ...current,
@@ -74,6 +78,8 @@ export function FinancePage() {
             openedAt: new Date().toISOString(),
             openingBalance: Math.max(0, Number(openingCash)),
             status: "aberto",
+            operatorId,
+            operatorName: session?.user.email ?? "Sessão local",
             movements: [],
           },
         ],
@@ -289,7 +295,7 @@ export function FinancePage() {
           <div className="cash-closures">
             <strong>Fechamentos recentes</strong>
             {[...(data.cashSessions ?? [])]
-              .filter((session) => session.status === "fechado")
+              .filter((session) => session.status === "fechado" && (currentMembership?.role === "manager" || session.operatorId === operatorId || (!session.operatorId && operatorId === "local")))
               .reverse()
               .slice(0, 5)
               .map((session) => {
@@ -302,7 +308,7 @@ export function FinancePage() {
                 return (
                   <div key={session.id}>
                     <span>
-                      {new Date(session.openedAt).toLocaleDateString("pt-BR")} · contado{" "}
+                      {new Date(session.openedAt).toLocaleDateString("pt-BR")} · {session.operatorName ?? "Caixa anterior"} · contado{" "}
                       {money(session.closingBalance ?? 0)}
                     </span>
                     <span>Esperado {money(expected)}</span>

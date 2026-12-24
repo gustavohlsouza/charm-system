@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
 import { CalendarDays, ChevronLeft, ChevronRight, Clock, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useCharm } from "@/features/charm/store";
@@ -56,7 +57,9 @@ function lanesFor(items: Appointment[]) {
 }
 
 export function BookingCalendar({ day, onDayChange, appointments, professionalId, showCommission = false }: Props) {
-  const { data, today, openEditor } = useCharm();
+  const { data, today, openEditor, saveAppointment, confirm } = useCharm();
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [destination, setDestination] = useState("");
   const [view, setView] = useState<View>("day");
   const [allHours, setAllHours] = useState(false);
   const scroll = useRef<HTMLDivElement>(null);
@@ -85,6 +88,18 @@ export function BookingCalendar({ day, onDayChange, appointments, professionalId
   const clientName = (item: Appointment) => data.clients.find((client) => client.id === item.clientId)?.name ?? "Cliente";
   const details = (item: Appointment) => appointmentServiceNames(item, data.services);
   const open = (item: Appointment) => openEditor({ kind: "appointment", id: item.id });
+  const drop = async (time: string, id: string) => {
+    setDragId(null);
+    const item = appointments.find((a) => a.id === id);
+    if (!item || !["pendente","confirmado"].includes(item.status)) return;
+    const next = { ...item, date: day, time, professionalId: destination || item.professionalId };
+    const result = await saveAppointment(next);
+    if (result?.kind === "error") toast.error(result.message);
+    if (result?.kind === "conflict") confirm({
+      title: "Horário ocupado", description: `Já existe um atendimento de ${result.clientName} nesse horário.`,
+      action: "Forçar encaixe", onConfirm: () => { void saveAppointment(next, true); },
+    });
+  };
   return <section className="booking-calendar" aria-label="Calendário de agendamentos">
     <div className="booking-calendar-toolbar">
       <div className="booking-calendar-nav">
@@ -118,12 +133,20 @@ export function BookingCalendar({ day, onDayChange, appointments, professionalId
         <span><Clock size={15} /> Horários do dia</span>
         <button type="button" onClick={() => setAllHours(!allHours)}>{allHours ? "Horário compacto" : "Ver 24 horas"}</button>
       </div>
+      <label className="booking-date-picker">Ao arrastar, mover para
+        <select value={destination} onChange={(e) => setDestination(e.target.value)}>
+          <option value="">Mesmo profissional</option>
+          {data.professionals.filter((p) => p.active).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+        </select>
+      </label>
       <div className="booking-day-scroll" ref={scroll}>
         <div className="booking-day-grid" style={{ height: (lastHour - firstHour) * 2 * SLOT_HEIGHT }}>
           {Array.from({ length: (lastHour - firstHour) * 2 }, (_, index) => {
             const total = firstHour * 60 + index * 30;
             const time = `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
-            return <div className="booking-slot-row" key={time} style={{ height: SLOT_HEIGHT }}>
+            return <div className="booking-slot-row" key={time} style={{ height: SLOT_HEIGHT }}
+              onDragOver={(e) => { if (dragId) e.preventDefault(); }}
+              onDrop={(e) => { e.preventDefault(); if (dragId) void drop(time, dragId); }}>
               <span>{time}</span>
               <button type="button" disabled={!professionalId} aria-label={`Agendar às ${time}`}
                 onClick={() => create(day, time)}><Plus size={14} /> <span>Agendar</span></button>
@@ -135,6 +158,11 @@ export function BookingCalendar({ day, onDayChange, appointments, professionalId
               const top = (minutes(item.time) - firstHour * 60) / 30 * SLOT_HEIGHT;
               const height = Math.min(item.duration / 30 * SLOT_HEIGHT, (lastHour - firstHour) * 2 * SLOT_HEIGHT - top);
               return <button key={item.id} type="button" className={`booking-event event-${item.status}`}
+                draggable={["pendente","confirmado"].includes(item.status)}
+                onDragStart={(e) => { setDragId(item.id); e.dataTransfer.setData("text/plain",item.id); }}
+                onDragEnd={() => setDragId(null)}
+                onDragOver={(e) => { if (dragId) e.preventDefault(); }}
+                onDrop={(e) => { e.preventDefault(); if (dragId) void drop(item.time,dragId); }}
                 style={{ top, height: Math.max(30, height - 2), left: `${lane.lane / lane.count * 100}%`, width: `${100 / lane.count}%` }}
                 onClick={() => open(item)} title={`${item.time} · ${clientName(item)} · ${details(item)}`}>
                 <strong>{item.time} · {clientName(item)}</strong>

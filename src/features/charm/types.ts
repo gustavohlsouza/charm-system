@@ -23,6 +23,7 @@ export interface Professional {
   color: Color;
   commission: number;
   commissionByService?: Record<string, number>;
+  priceByService?: Record<string, number>;
   availability?: {
     days: number[];
     start: string;
@@ -74,6 +75,8 @@ export interface CashSession {
   closedAt?: string;
   closingBalance?: number;
   status: "aberto" | "fechado";
+  operatorId?: string;
+  operatorName?: string;
   movements: CashMovement[];
 }
 export interface CommissionLine {
@@ -98,6 +101,8 @@ export interface Appointment {
   serviceUsage?: CommandProductItem[];
   commissionAmount?: number;
   commissionLines?: CommissionLine[];
+  commissionSplit?: { professionalId: string; percent: number }[];
+  requests?: CommandRequest[];
   discountReason?: string;
   financialProcessed?: boolean;
   receiptIssuedAt?: string;
@@ -111,6 +116,18 @@ export interface Appointment {
   price: number;
   status: Status;
   notes: string;
+}
+export interface CommandRequest {
+  id: string;
+  kind: "desconto" | "estorno";
+  amount: number;
+  reason: string;
+  status: "pendente" | "aprovado" | "recusado";
+  requestedBy: string;
+  requestedAt: string;
+  reviewedBy?: string;
+  reviewedAt?: string;
+  commissionAdjustment?: number;
 }
 export interface Transaction {
   id: string;
@@ -225,6 +242,17 @@ export interface ManagementData {
   closings: DailyClosing[];
   commerce?: CommerceData;
   reconciliations?: PaymentReconciliation[];
+  discountApprovalPercent?: number;
+  tasks?: SalonTask[];
+}
+export interface SalonTask {
+  id: string;
+  title: string;
+  professionalId: string;
+  dueDate: string;
+  status: "aberta" | "concluida";
+  notes: string;
+  completedAt?: string;
 }
 export interface PaymentReconciliation {
   id: string;

@@ -20,6 +20,9 @@ const schema = z.object({
     reconciliations: z.array(z.object({ id, date: z.string(), method: z.string(),
       expected: z.number().nonnegative(), actual: z.number().nonnegative(), reference: z.string(),
       actor: z.string(), createdAt: z.string() })).optional(),
+    discountApprovalPercent: z.number().min(0).max(100).optional(),
+    tasks: z.array(z.object({ id, title: z.string(), professionalId: z.string(), dueDate: z.string(),
+      status: z.enum(["aberta","concluida"]), notes: z.string(), completedAt: z.string().optional() })).optional(),
     plans: z.array(z.object({
       id, type: z.enum(["pagar", "receber"]), description: z.string(), amount: z.number().positive(),
       dueDate: z.string(), status: z.enum(["aberto", "quitado"]), settledAt: z.string().optional(),
@@ -57,6 +60,7 @@ const schema = z.object({
       color,
       commission: z.number().min(0).max(100),
       commissionByService: z.record(z.string(), z.number().min(0).max(100)).optional(),
+      priceByService: z.record(z.string(), z.number().nonnegative()).optional(),
       availability: z
         .object({
           days: z.array(z.number().int().min(0).max(6)),
@@ -125,6 +129,11 @@ const schema = z.object({
         )
         .optional(),
       commissionAmount: z.number().nonnegative().optional(),
+      commissionSplit: z.array(z.object({ professionalId: id, percent: z.number().min(0).max(100) })).optional(),
+      requests: z.array(z.object({ id, kind: z.enum(["desconto","estorno"]), amount: z.number().positive(),
+        reason: z.string().min(1), status: z.enum(["pendente","aprovado","recusado"]), requestedBy: z.string(),
+        requestedAt: z.string(), reviewedBy: z.string().optional(), reviewedAt: z.string().optional(),
+        commissionAdjustment: z.number().nonnegative().optional() })).optional(),
       commissionLines: z.array(z.object({
         serviceId: id, serviceName: z.string(), baseValue: z.number().nonnegative(),
         adjustedValue: z.number().nonnegative(), rate: z.number().min(0).max(100), commission: z.number().nonnegative(),
@@ -190,6 +199,8 @@ const schema = z.object({
       z.object({
         id,
         openedAt: z.string(),
+        operatorId: id.optional(),
+        operatorName: z.string().optional(),
         openingBalance: z.number().nonnegative(),
         closedAt: z.string().optional(),
         closingBalance: z.number().nonnegative().optional(),
