@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import { useCharm } from "@/features/charm/store";
-import { availableAppointmentSlots, dateLabel, minutes, professionalScheduleForDate } from "@/features/charm/logic";
+import { availableAppointmentSlots, appointmentReminderHref, dateLabel, minutes, professionalScheduleForDate } from "@/features/charm/logic";
 import "./operations-board.css";
 
 export function AgendaSuggestions({ day }: { day: string }) {
@@ -27,8 +27,11 @@ export function AgendaSuggestions({ day }: { day: string }) {
     }).slice(0, 8), [data, day, today]);
   return <div className="operations-grid operations-panels agenda-suggestions">
     <article><h3>Confirmações de {dateLabel(day)}</h3>
-      {pending.map((a) => <div className="operations-row" key={a.id}><span>{data.clients.find((c) => c.id === a.clientId)?.name ?? "Cliente"}<small>{a.time} · Aguardando confirmação</small></span>
-        <Button size="sm" variant="outline" onClick={() => changeStatus(a.id, "confirmado")}>Confirmar</Button></div>)}
+      {pending.map((a) => { const client = data.clients.find((c) => c.id === a.clientId);
+        const href = client && appointmentReminderHref(client.phone, client.name, data.salon.name, a.date, a.time);
+        return <div className="operations-row" key={a.id}><span>{client?.name ?? "Cliente"}<small>{a.time} · Aguardando confirmação</small></span>
+        {href && <a href={href} target="_blank" rel="noreferrer">WhatsApp</a>}
+        <Button size="sm" variant="outline" onClick={() => changeStatus(a.id, "confirmado")}>Confirmar</Button></div>; })}
       {!pending.length && <p>Nenhum agendamento aguardando confirmação neste dia.</p>}
     </article>
     <article><h3>Encaixes da lista de espera</h3>

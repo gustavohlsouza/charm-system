@@ -1,0 +1,51 @@
+.charm-studio {
+  --studio-ink: #40352e;
+  --studio-accent: #9b5d45;
+  color: var(--studio-ink);
+  background: #fffdf9;
+  border: 1px solid #e5d8ca;
+  border-radius: 18px;
+  padding: clamp(16px, 3vw, 30px);
+  display: grid;
+  gap: 20px;
+}
+.charm-studio h2 { font-family: Georgia, serif; font-size: clamp(24px, 3vw, 34px); font-weight: 500; }
+.charm-studio h3 { font-size: 17px; font-weight: 650; }
+.charm-studio p, .client-command-summary p { font-size: 14px; line-height: 1.5; }
+.charm-studio header p, .studio-list small { color: #74665b; }
+.studio-tabs { display: flex; gap: 6px; flex-wrap: wrap; border-bottom: 1px solid #e5d8ca; padding-bottom: 10px; }
+.studio-tabs button, .studio-list button {
+  padding: 9px 13px; border: 1px solid #e5d8ca; border-radius: 9px; font-size: 14px;
+}
+.studio-tabs button[aria-pressed="true"] { background: #754633; color: white; border-color: #754633; }
+.studio-form { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px; align-items: end; }
+.studio-form h3, .studio-form p { grid-column: 1 / -1; }
+.studio-form label, .charm-studio > label { display: grid; gap: 5px; font-size: 13px; font-weight: 600; min-width: 0; }
+.studio-form input, .studio-form select, .charm-studio > label input {
+  width: 100%; min-height: 42px; border: 1px solid #d9c9ba; background: white;
+  border-radius: 8px; padding: 8px 10px; color: #40352e;
+}
+.studio-list { border-top: 1px solid #e5d8ca; }
+.studio-list > div { display: flex; gap: 12px; align-items: center; justify-content: space-between;
+  padding: 13px 0; border-bottom: 1px solid #eee5db; }
+.studio-list span { flex: 1; min-width: 0; }
+.studio-list small, .client-command-summary span { display: block; font-size: 12px; }
+.studio-list b { text-align: right; font-variant-numeric: tabular-nums; }
+.studio-list a, .client-command-summary a { text-decoration: underline; text-underline-offset: 3px; color: #754633; }
+.studio-error { color: #a62d24; }
+.client-command-summary { margin: 10px 16px; border: 1px solid #e5d8ca; border-radius: 12px; padding: 12px; }
+.client-command-summary summary { cursor: pointer; font-weight: 600; }
+.client-command-summary span { display: inline; color: #74665b; margin-left: 8px; }
+.client-command-summary > div { display: grid; gap: 8px; padding-top: 12px; }
+@media (max-width: 600px) {
+  .studio-form { grid-template-columns: 1fr; }
+  .studio-tabs { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .studio-list > div { flex-wrap: wrap; }
+  .charm-studio { border-radius: 12px; }
+  .front-desk .studio-list > div { display: grid; grid-template-columns: 1fr auto; }
+  .front-desk .studio-list > div > span { grid-column: 1 / -1; }
+  .planner-studio { margin-top: 12px; }
+  .planner-studio > summary { cursor: pointer; font-weight: 650; }
+  .planner-studio[open] > summary { margin-bottom: 12px; }
+  .client-command-summary { margin: 8px 10px; }
+}

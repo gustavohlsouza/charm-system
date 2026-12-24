@@ -138,6 +138,15 @@ export function AppShell({ children }: { children: ReactNode }) {
             detail: `Equipe · ${item.specialty}`,
             action: () => openEditor({ kind: "professional", id: item.id }),
           })),
+        ...(can("services") ? data.services : [])
+          .filter((item) => normalized(`${item.name} ${item.category}`).includes(q))
+          .slice(0, 3)
+          .map((item) => ({
+            key: `service-${item.id}`,
+            label: item.name,
+            detail: `Serviço · ${item.category}`,
+            action: () => openEditor({ kind: "service", id: item.id }),
+          })),
         ...(can("inventory") ? data.products : [])
           .filter((item) => normalized(`${item.name} ${item.category}`).includes(q))
           .slice(0, 2)

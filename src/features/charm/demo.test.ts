@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createEmptyWorkspace } from "./demo";
+import { defaultSalonServices } from "./service-catalog";
 
 describe("empty Charm workspace", () => {
   it("starts without demo records while keeping a valid salon profile", () => {
@@ -7,7 +8,7 @@ describe("empty Charm workspace", () => {
 
     expect(workspace.clients).toEqual([]);
     expect(workspace.professionals).toEqual([]);
-    expect(workspace.services).toEqual([]);
+    expect(workspace.services.map((s) => s.id)).toEqual(defaultSalonServices.map((s) => s.id));
     expect(workspace.appointments).toEqual([]);
     expect(workspace.transactions).toEqual([]);
     expect(workspace.products).toEqual([]);

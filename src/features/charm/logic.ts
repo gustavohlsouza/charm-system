@@ -291,6 +291,8 @@ function commandIncomeRows(appointment: Appointment, data: CharmData): Transacti
       serviceRemaining -= serviceAmount;
       const productAmount = Math.min(amount - serviceAmount, productRemaining);
       productRemaining -= productAmount;
+      // O valor pré-pago já foi recebido na venda do crédito.
+      if (payment.method.startsWith("Crédito pré-pago · ")) return [];
       const rows: Transaction[] = [];
       if (serviceAmount > 0)
         rows.push({

@@ -10,15 +10,17 @@ import type { ManagementData, ManagementPlan } from "@/features/charm/types";
 import { PageHeading } from "./shared";
 import "./management.css";
 import { OperationsBoard } from "./operations-board";
+import { OperationStudio } from "./operation-studio";
 
-type Tab = "painel" | "fechamento" | "metas" | "contas";
-const tabs: [Tab,string][] = [["painel","Painel"],["fechamento","Fechamento diário"],["metas","Metas"],["contas","Contas"]];
+type Tab = "painel" | "fechamento" | "metas" | "contas" | "operacao";
+const tabs: [Tab,string][] = [["painel","Painel"],["operacao","Operação"],["fechamento","Fechamento diário"],["metas","Metas"],["contas","Contas"]];
 export function ManagementPage() {
   const { currentMembership, session } = useAuth();
   const navigate = useNavigate();
   const { data, today, update, openEditor, syncStatus } = useCharm();
   const [tab, setTab] = useState<Tab>("painel");
   const [closingDay, setClosingDay] = useState(today);
+  const [counted, setCounted] = useState<Record<string,string>>({});
   const management = data.management ?? emptyManagement();
   const metrics = useMemo(() => managementMetrics(data, today), [data, today]);
   const [planType, setPlanType] = useState<ManagementPlan["type"]>("pagar");
@@ -75,7 +77,9 @@ export function ManagementPage() {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const goals = Object.fromEntries(data.professionals.map((p) => [p.id, Math.max(0,Number(form.get(p.id) || 0))]));
-    save((m) => ({ ...m, monthlyGoal: Math.max(0,Number(form.get("goal") || 0)), professionalGoals: goals }), "Metas atualizadas.");
+    const weeklyGoals = Object.fromEntries(data.professionals.map((p) => [p.id, Math.max(0,Number(form.get("weekly-"+p.id) || 0))]));
+    save((m) => ({ ...m, monthlyGoal: Math.max(0,Number(form.get("goal") || 0)), professionalGoals: goals,
+      weeklyGoal: Math.max(0,Number(form.get("weeklyGoal") || 0)), professionalWeeklyGoals: weeklyGoals }), "Metas atualizadas.");
   };
   const addPlan = (event: FormEvent) => {
     event.preventDefault();
@@ -110,6 +114,7 @@ export function ManagementPage() {
       {tabs.map(([id,label]) => <button key={id} type="button" aria-pressed={tab === id} onClick={() => setTab(id)}>{label}</button>)}
     </div>
     {syncStatus !== "synced" && <p className="management-note">Aguarde a sincronização para confirmar os dados do salão.</p>}
+    {tab === "operacao" && <OperationStudio />}
     {tab === "painel" && <>
       <OperationsBoard />
       <div className="management-actions">
@@ -188,15 +193,27 @@ export function ManagementPage() {
     </>}
     {tab === "fechamento" && <article className="management-card">
       <h2><ClipboardCheck /> Conferência do dia</h2>
-      <label>Data<input type="date" value={closingDay} max={today} onChange={(e) => { if(e.target.value) setClosingDay(e.target.value); }} /></label>
+      <label>Data<input type="date" value={closingDay} max={today} onChange={(e) => { if(e.target.value) { setClosingDay(e.target.value); setCounted({}); } }} /></label>
       <div className="management-metrics">{[["Entradas",money(snapshot.income)],["Despesas",money(snapshot.expenses)],
         ["Comissões",money(snapshot.commissions)],["Pendências",money(snapshot.pending)],["Descontos",money(snapshot.discounts)],
         ["Concluídos",String(snapshot.completed)]].map(([k,v]) => <article key={k}><small>{k}</small><strong>{v}</strong></article>)}</div>
       <h3>Recebimentos por forma</h3>
       {Object.entries(snapshot.payments).map(([method,value]) => <div className="management-row" key={method}>{method}<b>{money(value)}</b></div>)}
       {!Object.keys(snapshot.payments).length && <p>Sem entradas registradas nesta data.</p>}
+        <h3>Conferência por forma de pagamento</h3>
+        {["Dinheiro","Pix","Débito","Crédito","Transferência", ...Object.keys(snapshot.payments)]
+          .filter((m,i,all) => all.indexOf(m) === i).map((m) => <label key={m}>
+            {m} · esperado {money(snapshot.payments[m] ?? 0)}
+            <input type="number" min="0" step=".01" placeholder="Valor conferido" value={counted[m] ?? ""}
+              onChange={(e) => setCounted((c) => ({ ...c, [m]: e.target.value }))} />
+            {counted[m] !== undefined && counted[m] !== "" && <small>Diferença {money(Number(counted[m]) - (snapshot.payments[m] ?? 0))}</small>}
+          </label>)}
       {previous && <p>Última conferência por {previous.actor} em {new Date(previous.savedAt).toLocaleString("pt-BR")}.{changed ? " Os valores atuais mudaram desde a conferência." : " Valores conferidos."}</p>}
-      <Button onClick={() => save((m) => ({ ...m, closings: [...m.closings, { ...snapshot, id: crypto.randomUUID(), savedAt: new Date().toISOString() }] }), "Conferência registrada.")}>
+        <Button onClick={() => {
+          const values = Object.fromEntries(Object.entries(counted).filter(([,v]) => v !== "").map(([k,v]) => [k,Number(v)]));
+          if (Object.values(values).some((v) => !Number.isFinite(v) || v < 0)) return;
+          save((m) => ({ ...m, closings: [...m.closings, { ...snapshot, countedPayments: values, id: crypto.randomUUID(), savedAt: new Date().toISOString() }] }), "Conferência registrada.");
+        }}>
         <CheckCircle2 /> {previous ? "Registrar nova conferência" : "Registrar conferência"}
       </Button>
       <h3>Conferências anteriores</h3>
@@ -204,11 +221,14 @@ export function ManagementPage() {
         {dateLabel(c.date)} · {c.actor}<b>{money(c.income)}</b></div>)}
     </article>}
     {tab === "metas" && <article className="management-card"><h2><Target /> Metas mensais</h2>
-      <form className="management-form" onSubmit={saveGoals} key={JSON.stringify([management.monthlyGoal,management.professionalGoals])}>
+      <form className="management-form" onSubmit={saveGoals} key={JSON.stringify([management.monthlyGoal,management.professionalGoals,management.weeklyGoal,management.professionalWeeklyGoals])}>
         <label>Meta de recebimentos do salão (R$)<input name="goal" type="number" min="0" step=".01" defaultValue={management.monthlyGoal} /></label>
+        <label>Meta semanal do salão (R$)<input name="weeklyGoal" type="number" min="0" step=".01" defaultValue={management.weeklyGoal ?? 0} /><small>Recebido na semana · {money(weekIncome)}</small></label>
         {data.professionals.map((p) => <label key={p.id}>{p.name} (R$)<input name={p.id} type="number" min="0" step=".01" defaultValue={management.professionalGoals[p.id] ?? 0} />
           <small>Realizado no mês · {money(metrics.professionals.find((r) => r.person.id === p.id)?.revenue ?? 0)}
             {(management.professionalGoals[p.id] ?? 0) > 0 && ` · ${Math.round((metrics.professionals.find((r) => r.person.id === p.id)?.revenue ?? 0) / management.professionalGoals[p.id]! * 100)}%`}</small></label>)}
+        {data.professionals.map((p) => <label key={"weekly-"+p.id}>Meta semanal · {p.name}<input name={"weekly-"+p.id} type="number" min="0" step=".01" defaultValue={management.professionalWeeklyGoals?.[p.id] ?? 0} />
+          <small>Realizado · {money(data.appointments.filter((a) => a.professionalId === p.id && a.status === "concluido" && a.date >= weekStart && a.date <= today).reduce((s,a) => s+a.price,0))}</small></label>)}
         <Button type="submit">Salvar metas</Button>
       </form>
     </article>}

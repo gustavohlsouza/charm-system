@@ -1,5 +1,9 @@
 # Banco do Charm no Supabase
 
+## Operação, pacotes e vales
+
+Os registros de pacotes, vales, benefícios e metas semanais ficam dentro de `management`, no workspace existente. Para bancos que ainda não receberam a atualização da gestão, execute a migração `migrations/20261223_operations_workspace.sql` indicada abaixo. As vendas e os usos de créditos são registrados pela gerência. O valor recebido na venda entra no financeiro; o uso do crédito na comanda não gera uma segunda entrada.
+
 ## Bônus semanais da equipe
 
 Para a versão com a Central de gestão e os indicadores semanais, execute uma vez [20261223_operations_workspace.sql](./migrations/20261223_operations_workspace.sql) no SQL Editor. Essa migração inclui os bônus e a persistência de metas, contas e conferências da gestão. Ela substitui a migração de bônus anterior.

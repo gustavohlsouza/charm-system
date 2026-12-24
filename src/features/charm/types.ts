@@ -11,6 +11,8 @@ export interface Client {
   allergies?: string;
   preferences?: string;
   colorFormula?: string;
+  photoUrl?: string;
+  photoConsent?: boolean;
 }
 export interface Professional {
   id: string;
@@ -208,12 +210,46 @@ export interface DailyClosing {
   discounts: number;
   completed: number;
   payments: Record<string, number>;
+  countedPayments?: Record<string, number>;
 }
 export interface ManagementData {
   monthlyGoal: number;
   professionalGoals: Record<string, number>;
+  weeklyGoal?: number;
+  professionalWeeklyGoals?: Record<string, number>;
   plans: ManagementPlan[];
   closings: DailyClosing[];
+  commerce?: CommerceData;
+}
+export interface PrepaidSale {
+  id: string;
+  clientId: string;
+  kind: "pacote" | "vale";
+  label: string;
+  serviceId?: string;
+  units: number;
+  amount: number;
+  date: string;
+}
+export interface CreditUse {
+  id: string;
+  saleId: string;
+  appointmentId: string;
+  units: number;
+  amount: number;
+  date: string;
+}
+export interface LoyaltyReward {
+  id: string;
+  clientId: string;
+  visits: number;
+  reason: string;
+  date: string;
+}
+export interface CommerceData {
+  sales: PrepaidSale[];
+  uses: CreditUse[];
+  rewards: LoyaltyReward[];
 }
 export interface CharmData {
   management?: ManagementData;
