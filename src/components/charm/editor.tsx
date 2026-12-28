@@ -106,6 +106,7 @@ export function EntityEditor() {
       }}
     >
       <DialogContent
+        viewportLayout={Boolean(booking || arrival)}
         className={
           booking || arrival ? "booking-dialog" :
           editor?.kind === "appointment" ? "command-dialog" : "dialog-scroll max-w-[570px]"
