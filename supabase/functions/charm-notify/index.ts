@@ -55,7 +55,8 @@ Deno.serve(async (req) => {
       ["agenda", "clients", "team", "services", "inventory", "finance", "commissions"].includes(e.permission)).slice(0, 40) as Event[];
     if (!valid.length) return reply({ sent: 0 });
     const serviceAccount = Deno.env.get("FIREBASE_SERVICE_ACCOUNT_JSON");
-    if (!serviceAccount) return reply({ error: "Envio Firebase ainda não configurado." }, 503);
+    // Push is optional: without Firebase credentials the save still succeeds and no notice is sent.
+    if (!serviceAccount) return reply({ sent: 0, failed: 0, configured: false });
     const credentials = JSON.parse(serviceAccount);
     const google = new GoogleAuth({ credentials, scopes: ["https://www.googleapis.com/auth/firebase.messaging"] });
     const accessToken = await google.getAccessToken();
