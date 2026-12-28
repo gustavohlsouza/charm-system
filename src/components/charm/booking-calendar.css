@@ -53,6 +53,11 @@
 .booking-event.event-pendente, .booking-week-event.event-pendente { border-color: #b77912; background: #fff0c8; color: #503600; }
 .booking-event.event-concluido, .booking-week-event.event-concluido { border-color: #43826b; background: #e1f1e8; color: #214b39; }
 .booking-event.event-faltou, .booking-week-event.event-faltou { border-color: #898995; background: #ededf0; color: #45454e; }
+.booking-event.event-pendente, .booking-week-event.event-pendente { border-color: #5078c4; background: #e8efff; color: #234272; }
+.booking-event.event-confirmado, .booking-week-event.event-confirmado { border-color: #43826b; background: #e1f1e8; color: #214b39; }
+.booking-event.event-concluido, .booking-week-event.event-concluido { border-color: #898995; background: #ededf0; color: #45454e; }
+.booking-event.event-cancelado, .booking-week-event.event-cancelado { border-color: #b54b57; background: #ffe7e9; color: #762d36; }
+.booking-event.event-arrived, .booking-week-event.event-arrived { border-color: #b77912; background: #fff0c8; color: #503600; }
 .booking-hint, .booking-week-empty { font-size: 12px; color: var(--muted-foreground); }
 .booking-week-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border: 1px solid var(--border); }
 .booking-week-column { min-width: 0; display: flex; flex-direction: column; gap: 6px; padding: 6px; background: var(--card); }

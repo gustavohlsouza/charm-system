@@ -24,12 +24,14 @@ beforeEach(() => {
   mocks.charm.mockReturnValue({
     data, today: "2026-12-19", editor: { kind: "appointment", date: "2026-12-19" },
     closeEditor: mocks.close, saveAppointment: mocks.save, update: vi.fn(), openEditor: vi.fn(),
+    waitForSync: vi.fn().mockResolvedValue(true), can: () => true,
   });
 });
 
 function selectClient() {
-  fireEvent.change(screen.getByPlaceholderText("Digite para buscar uma cliente cadastrada"), { target: { value: "Ana" } });
-  fireEvent.click(screen.getByRole("button", { name: /Ana Silva/ }));
+  fireEvent.change(screen.getByPlaceholderText("Buscar pelo nome"), { target: { value: "Ana Silva" } });
+  const service = screen.getByRole("combobox", { name: "Serviço 1" }) as HTMLSelectElement;
+  fireEvent.change(service, { target: { value: service.options[1]!.value } });
 }
 
 describe("salvar agendamento", () => {
@@ -53,5 +55,28 @@ describe("salvar agendamento", () => {
     fireEvent.click(screen.getByRole("button", { name: /Salvar agendamento/ }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Não foi possível confirmar.");
     expect(mocks.close).not.toHaveBeenCalled();
+  });
+});
+
+describe("chegada da cliente", () => {
+  it("agrupa horários do mesmo dia antes de abrir a comanda", async () => {
+    const data = createEmptyWorkspace();
+    data.clients = [{ id: "c1", name: "Ana Silva", phone: "", email: "", birthday: "", notes: "" }];
+    const base = { clientId: "c1", serviceId: data.services[0]!.id, professionalId: "p1",
+      date: "2026-12-19", time: "09:00", duration: 30, price: 45, status: "pendente" as const, notes: "" };
+    data.appointments = [{ ...base, id: "a1" }, { ...base, id: "a2", time: "11:00", professionalId: "p2" },
+      { ...base, id: "a3", date: "2026-12-20" }];
+    const openEditor = vi.fn();
+    let changed = data;
+    const update = vi.fn((fn: (d: typeof data) => typeof data) => { changed = fn(data); return true; });
+    mocks.charm.mockReturnValue({ data, editor: { kind: "appointment", id: "a1" },
+      can: () => true, update, waitForSync: async () => true, openEditor });
+    render(<EntityEditor />);
+    expect(screen.queryByText("Pagamento")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Registrar chegada e abrir comanda/ }));
+    await waitFor(() => expect(openEditor).toHaveBeenCalledWith({
+      kind: "appointment", id: "a1", appointmentView: "command",
+    }));
+    expect(changed.appointments.map((a) => a.visitStage)).toEqual(["atendimento", "atendimento", undefined]);
   });
 });

@@ -157,7 +157,7 @@ export function BookingCalendar({ day, onDayChange, appointments, professionalId
               const lane = positions.get(item.id) ?? { lane: 0, count: 1 };
               const top = (minutes(item.time) - firstHour * 60) / 30 * SLOT_HEIGHT;
               const height = Math.min(item.duration / 30 * SLOT_HEIGHT, (lastHour - firstHour) * 2 * SLOT_HEIGHT - top);
-              return <button key={item.id} type="button" className={`booking-event event-${item.status}`}
+              return <button key={item.id} type="button" className={`booking-event event-${item.status} ${item.visitStage && !["concluido", "cancelado", "faltou"].includes(item.status) ? "event-arrived" : ""}`}
                 draggable={["pendente","confirmado"].includes(item.status)}
                 onDragStart={(e) => { setDragId(item.id); e.dataTransfer.setData("text/plain",item.id); }}
                 onDragEnd={() => setDragId(null)}
@@ -166,7 +166,7 @@ export function BookingCalendar({ day, onDayChange, appointments, professionalId
                 style={{ top, height: Math.max(30, height - 2), left: `${lane.lane / lane.count * 100}%`, width: `${100 / lane.count}%` }}
                 onClick={() => open(item)} title={`${item.time} · ${clientName(item)} · ${details(item)}`}>
                 <strong>{item.time} · {clientName(item)}</strong>
-                {item.duration >= 30 && <span>{details(item)} · {statusLabels[item.status]}</span>}
+                {item.duration >= 30 && <span>{details(item)} · {item.visitStage && !["concluido", "cancelado", "faltou"].includes(item.status) ? "Cliente presente" : statusLabels[item.status]}</span>}
                 {showCommission && item.duration >= 60 && <small>{item.status === "concluido" ? "Comissão" : "Prevista"} · {money(appointmentCommission(item, data))}</small>}
               </button>;
             })}
@@ -183,7 +183,7 @@ export function BookingCalendar({ day, onDayChange, appointments, professionalId
             {dateLabel(date, { weekday: "short", day: "numeric" })}
           </button>
           {!items.length && <span className="booking-week-empty">Livre</span>}
-          {items.map((item) => <button type="button" key={item.id} className={`booking-week-event event-${item.status}`} onClick={() => open(item)}>
+          {items.map((item) => <button type="button" key={item.id} className={`booking-week-event event-${item.status} ${item.visitStage && !["concluido", "cancelado", "faltou"].includes(item.status) ? "event-arrived" : ""}`} onClick={() => open(item)}>
             <strong>{item.time} · {clientName(item)}</strong><span>{details(item)}</span>
           </button>)}
         </section>;

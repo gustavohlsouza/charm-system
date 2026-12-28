@@ -56,6 +56,7 @@ import { Field } from "./shared";
 import { ClientCommandSummary } from "./client-command-summary";
 import { needsDiscountApproval, servicePrice } from "@/features/charm/workflows";
 import { CommandRequests, CommissionSplitEditor } from "./command-workflows";
+import { BookingArrival, BookingForm } from "./booking-flow";
 const titles = {
   appointment: "agendamento",
   client: "cliente",
@@ -90,6 +91,13 @@ export function EntityEditor() {
     selectedAppointment && !editor?.forceSingle
       ? findClientDayAppointments(data.appointments, selectedAppointment)
       : [];
+  const booking = editor?.kind === "appointment" && selectedAppointment?.status !== "concluido" && (
+    !selectedAppointment || editor.appointmentView === "booking" || editor.focusField === "date"
+  );
+  const arrival = selectedAppointment && selectedAppointment.status !== "concluido" &&
+    !editor?.appointmentView && !editor?.forceSingle &&
+    (["cancelado", "faltou"].includes(selectedAppointment.status) ||
+      ![selectedAppointment, ...groupedAppointments].some((a) => a.visitStage === "atendimento" || a.visitStage === "pagamento"));
   return (
     <Dialog
       open={!!editor}
@@ -99,17 +107,19 @@ export function EntityEditor() {
     >
       <DialogContent
         className={
-          editor?.kind === "appointment" ? "command-dialog" : "dialog-scroll max-w-[570px]"
+          editor?.kind === "appointment" && !booking && !arrival ? "command-dialog" : "dialog-scroll max-w-[570px]"
         }
       >
-        {editor?.kind === "appointment" &&
+        {booking && editor ? <BookingForm key={`booking-${editor.id ?? "new"}`} editor={editor} /> :
+        arrival && selectedAppointment ? <BookingArrival key={selectedAppointment.id} appointment={selectedAppointment} /> :
+        editor?.kind === "appointment" &&
         selectedAppointment?.status === "concluido" &&
         (editor.forceSingle || groupedAppointments.length <= 1) ? (
           <CompletedAppointmentView appointment={selectedAppointment} />
         ) : editor?.kind === "appointment" && groupedAppointments.length > 1 ? (
-          <GroupCommandForm appointments={groupedAppointments} />
+          <GroupCommandForm key={`group-${editor.id}-${editor.appointmentView ?? "command"}`} appointments={groupedAppointments} initialPayment={editor.appointmentView === "payment"} />
         ) : (
-          editor && <EditorForm key={`${editor.kind}-${editor.id ?? "new"}`} editor={editor} />
+          editor && <EditorForm key={`${editor.kind}-${editor.id ?? "new"}-${editor.appointmentView ?? ""}`} editor={editor} />
         )}
       </DialogContent>
     </Dialog>
@@ -235,13 +245,13 @@ function ClientProfileNotice({ client, onEdit }: { client: Client | undefined; o
   );
 }
 
-function GroupCommandForm({ appointments }: { appointments: Appointment[] }) {
+function GroupCommandForm({ appointments, initialPayment = false }: { appointments: Appointment[]; initialPayment?: boolean }) {
   const { session: operatorSession } = useAuth();
   const { data, can, update, closeEditor, confirm, openEditor } = useCharm();
   const { currentMembership } = useAuth();
   const canCharge = can("finance") ||
     (currentMembership?.role === "receptionist" && can("charge"));
-  const [tab, setTab] = useState("items");
+  const [tab, setTab] = useState(initialPayment ? "payment" : "items");
   const [newPayments, setNewPayments] = useState<AppointmentPayment[]>([{ method: "Dinheiro", amount: 0 }]);
   const [finalizing, setFinalizing] = useState(false);
   const client = data.clients.find((item) => item.id === appointments[0]?.clientId);
@@ -433,7 +443,7 @@ function GroupCommandForm({ appointments }: { appointments: Appointment[] }) {
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList>
           <TabsTrigger value="items">Itens</TabsTrigger>
-          <TabsTrigger value="payment">Pagamento</TabsTrigger>
+          {tab === "payment" && <TabsTrigger value="payment">Pagamento</TabsTrigger>}
         </TabsList>
         <TabsContent value="items" className="space-y-3">
           <div className="table-wrap">
@@ -605,7 +615,8 @@ function GroupCommandForm({ appointments }: { appointments: Appointment[] }) {
         {tab === "payment" && canCharge && newPayments.some((item) => item.amount > 0) && (
           <Button variant="secondary" onClick={savePayments}>Confirmar pagamentos</Button>
         )}
-        <Button onClick={finalize} disabled={!canFinalize || Boolean(unavailableStock) || allCompleted || finalizing}><Check /> {finalizing ? "Finalizando…" : "Finalizar todos"}</Button>
+        {tab === "items" && canCharge && !allCompleted && <Button onClick={() => setTab("payment")}><CreditCard /> Cobrar comanda</Button>}
+        {tab === "payment" && <Button onClick={finalize} disabled={!canFinalize || Boolean(unavailableStock) || allCompleted || finalizing}><Check /> {finalizing ? "Finalizando…" : "Finalizar todos"}</Button>}
       </DialogFooter>
     </>
   );
@@ -614,7 +625,7 @@ function EditorForm({ editor }: { editor: EditorState }) {
   const { currentMembership } = useAuth();
   const { waitForSync } = useCharm();
   const navigate = useNavigate();
-  const { data, today, update, closeEditor, saveAppointment, changeStatus, confirm, openEditor } = useCharm();
+  const { data, today, update, closeEditor, saveAppointment, changeStatus, confirm, openEditor, can } = useCharm();
   const appointment = data.appointments.find((a) => a.id === editor.id);
   const client = data.clients.find((c) => c.id === editor.id);
   const professional = data.professionals.find((p) => p.id === editor.id);
@@ -780,7 +791,8 @@ function EditorForm({ editor }: { editor: EditorState }) {
   const [payments, setPayments] = useState<AppointmentPayment[]>(
     appointment?.payments?.length ? appointment.payments : [{ method: "Dinheiro", amount: 0 }],
   );
-  const [commandTab, setCommandTab] = useState("items");
+  const [commandTab, setCommandTab] = useState(editor.appointmentView === "payment" ? "payment" : "items");
+  const canCharge = can("finance") || (currentMembership?.role === "receptionist" && can("charge"));
   const [pendingCommandIntent, setPendingCommandIntent] = useState<string | null>(null);
   const totalPaid = payments.reduce((total, payment) => total + payment.amount, 0);
   const balanceDue = Math.max(0, price - totalPaid);
@@ -954,6 +966,13 @@ function EditorForm({ editor }: { editor: EditorState }) {
           window.print();
           setPrinting(false);
         }, 250);
+        return;
+      }
+      if (submitIntent === "continue") {
+        setSaving(true);
+        const synced = await waitForSync();
+        setSaving(false);
+        if (!synced) setError("Não foi possível confirmar o salvamento. Tente novamente.");
         return;
       }
       closeEditor();
@@ -1180,9 +1199,9 @@ function EditorForm({ editor }: { editor: EditorState }) {
               <TabsTrigger value="items">
                 <Scissors /> Itens
               </TabsTrigger>
-              <TabsTrigger value="payment">
+              {commandTab === "payment" && <TabsTrigger value="payment">
                 <CreditCard /> Pagamento
-              </TabsTrigger>
+              </TabsTrigger>}
               <TabsTrigger value="record">
                 <NotebookText /> Prontuário
               </TabsTrigger>
@@ -1837,17 +1856,8 @@ function EditorForm({ editor }: { editor: EditorState }) {
             <TabsContent value="information" forceMount className="command-tab-panel">
               <div className="form-grid">
                 <Field label="Situação da comanda" full>
-                  <select
-                    name="status"
-                    className="form-select"
-                    defaultValue={appointment?.status ?? "pendente"}
-                  >
-                    {Object.entries(statusLabels).map(([key, label]) => (
-                      <option key={key} value={key}>
-                        {label}
-                      </option>
-                    ))}
-                  </select>
+                  <input type="hidden" name="status" value={appointment?.status ?? "confirmado"} />
+                  <p className="text-sm">{appointment ? statusLabels[appointment.status] : "Confirmado"}</p>
                 </Field>
                 <div className="command-information-card full">
                   <span className="command-eyebrow">CADASTRO DA CLIENTE</span>
@@ -2507,18 +2517,18 @@ function EditorForm({ editor }: { editor: EditorState }) {
           </Button>
           {editor.kind === "appointment" ? (
             <>
-                <Button type="submit" disabled={saving} name="command-intent" value="save" variant="outline">
-                  <Save /> {saving ? "Salvando…" : appointment ? "Atualizar comanda" : "Salvar agendamento"}
+                <Button type="submit" disabled={saving} name="command-intent" value="continue" variant="outline">
+                  <Save /> {saving ? "Salvando…" : "Salvar e continuar"}
               </Button>
                 <Button type="submit" disabled={saving} name="command-intent" value="receipt" variant="outline">
                 <Printer /> Recibo
               </Button>
-                <Button type="submit" disabled={saving} name="command-intent" value="confirm" variant="secondary">
-                Confirmar
-              </Button>
-                <Button type="submit" disabled={saving} name="command-intent" value="finalize">
+              {commandTab !== "payment" && canCharge && <Button type="button" onClick={() => setCommandTab("payment")}>
+                <CreditCard /> Cobrar comanda
+              </Button>}
+              {commandTab === "payment" && canCharge && <Button type="submit" disabled={saving} name="command-intent" value="finalize">
                 Finalizar comanda
-              </Button>
+              </Button>}
             </>
           ) : (
               <Button type="submit" disabled={saving}>
