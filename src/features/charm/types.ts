@@ -358,6 +358,7 @@ export interface AuditEntry {
 export type EditorKind = "appointment" | "client" | "professional" | "service" | "transaction";
 export interface EditorState {
   kind: EditorKind;
+  appointmentView?: "booking" | "command" | "payment";
   id?: string;
   focusField?: "date";
   forceSingle?: boolean;
