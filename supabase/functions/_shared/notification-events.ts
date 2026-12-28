@@ -2,10 +2,16 @@ type Row = Record<string, unknown> & { id: string };
 type Workspace = {
   appointments?: Row[];
   clients?: Row[];
+  professionals?: Row[];
+  services?: Row[];
   products?: Row[];
   stockMovements?: Row[];
+  suppliers?: Row[];
+  purchases?: Row[];
+  cashSessions?: Row[];
   transactions?: Row[];
   commissionPayments?: Row[];
+  professionalBonuses?: Row[];
   waitingList?: Row[];
 };
 
@@ -20,10 +26,16 @@ export type PushEvent = {
 
 const sections = [
   ["clients", "clients", "Cliente"],
+  ["professionals", "team", "Profissional"],
+  ["services", "services", "Serviço"],
   ["products", "inventory", "Produto"],
   ["stockMovements", "inventory", "Movimentação de estoque"],
+  ["suppliers", "inventory", "Fornecedor"],
+  ["purchases", "inventory", "Compra"],
+  ["cashSessions", "finance", "Caixa"],
   ["transactions", "finance", "Lançamento financeiro"],
   ["commissionPayments", "finance", "Repasse de comissão"],
+  ["professionalBonuses", "commissions", "Bônus profissional"],
   ["waitingList", "agenda", "Lista de espera"],
 ] as const;
 
@@ -55,7 +67,16 @@ export function buildPushEvents(before: Workspace, after: Workspace, version: nu
       id: `${version}:appointments:${item.id}`, title,
       body: "Abra o Charm para consultar os detalhes.",
       permission: "agenda", appointmentId: item.id,
-      professionalId: typeof item["professionalId"] === "string" ? item["professionalId"] : undefined,
+      ...(typeof item["professionalId"] === "string" ? { professionalId: item["professionalId"] } : {}),
+    });
+  }
+  const newAppointments = index(after.appointments);
+  for (const item of oldAppointments.values()) {
+    if (newAppointments.has(item.id)) continue;
+    events.push({
+      id: `${version}:appointments:${item.id}:removed`, title: "Agendamento removido",
+      body: "Abra o Charm para consultar os detalhes.", permission: "agenda", appointmentId: item.id,
+      ...(typeof item["professionalId"] === "string" ? { professionalId: item["professionalId"] } : {}),
     });
   }
   for (const [section, permission, label] of sections) {
@@ -63,10 +84,14 @@ export function buildPushEvents(before: Workspace, after: Workspace, version: nu
     for (const id of new Set([...oldRows.keys(), ...newRows.keys()])) {
       const old = oldRows.get(id), current = newRows.get(id);
       if (JSON.stringify(old) === JSON.stringify(current)) continue;
-      const action = !old ? "adicionado" : !current ? "removido" : "atualizado";
+      const feminine = section === "stockMovements" || section === "waitingList" || section === "purchases";
+      const action = !old ? (feminine ? "adicionada" : "adicionado") :
+        !current ? (feminine ? "removida" : "removido") : (feminine ? "atualizada" : "atualizado");
       events.push({
         id: `${version}:${section}:${id}:${fingerprint(current)}`,
         title: `${label} ${action}`, body: "Há uma alteração no salão.", permission,
+        ...(section === "professionalBonuses" && typeof (current ?? old)?.["professionalId"] === "string"
+          ? { professionalId: (current ?? old)!["professionalId"] as string } : {}),
       });
     }
   }

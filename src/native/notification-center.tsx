@@ -11,6 +11,7 @@ import { workspaceNotices } from "@/features/charm/workspace-activity";
 import { bonusNotices, operationalNotices } from "@/features/charm/operational-notices";
 import type { Appointment, CharmData } from "@/features/charm/types";
 import { enableAndroidPush, listenAndroidPush } from "./push";
+import { registerPushDevice, removePushDevice } from "./notification-lifecycle";
 import { playCharmSound, setSoundPreferences } from "./charm-sound";
 import { appointmentNotices, visibleAppointments, type ActivityNotice } from "./activity-notifications";
 
@@ -55,12 +56,12 @@ export function AndroidNotificationCenter() {
 }
 
 function NotificationCenter({ scope }: { scope: string }) {
-  const { currentMembership } = useAuth();
+  const { session, currentMembership } = useAuth();
   const { data, today, syncStatus, can, openEditor } = useCharm();
   const [notices, setNotices] = useState(() => readLocal<ActivityNotice[]>(scope, []));
   const [preferences, setPreferences] = useState(() => {
     const saved = readLocal<Partial<Preferences>>(`${scope}:preferences`, {});
-    return { ...defaults, ...saved, volume: saved.volume === 65 ? 85 : saved.volume };
+    return { ...defaults, ...saved, volume: saved.volume === 65 ? 85 : (saved.volume ?? defaults.volume) };
   });
   const [open, setOpen] = useState(false);
   const [permissionMessage, setPermissionMessage] = useState("");
@@ -103,7 +104,8 @@ function NotificationCenter({ scope }: { scope: string }) {
         const id = 1_000_000_000 + notificationId(`${scope}:reminder:${item.id}:${item.date}:${item.time}`) % 1_000_000_000;
         return [{
           id, channelId: "charm-activity-v2", title: "Atendimento em breve", body: "Seu próximo atendimento começa em 15 minutos.",
-          schedule: { at: new Date(at) }, smallIcon: "ic_stat_charm", extra: { appointmentId: item.id },
+          schedule: { at: new Date(at), allowWhileIdle: true }, isExactNotification: false,
+          smallIcon: "ic_stat_charm", extra: { appointmentId: item.id },
         }];
       });
       if (!reminders.length || stopped) return;
@@ -115,14 +117,6 @@ function NotificationCenter({ scope }: { scope: string }) {
     scheduleQueue.current = scheduleQueue.current.then(reconcile).catch(() => undefined);
     return () => { stopped = true; };
   }, [scope, data, syncStatus, currentMembership, preferences.deviceAlerts]);
-  useEffect(() => () => {
-    scheduleQueue.current = scheduleQueue.current.then(async () => {
-      if (scheduledIds.current.length) {
-        await LocalNotifications.cancel({ notifications: scheduledIds.current.map((id) => ({ id })) });
-        writeLocal(`${scope}:scheduled`, []);
-      }
-    }).catch(() => undefined);
-  }, [scope]);
   useEffect(() => {
     const timer = window.setInterval(() => setTick((value) => value + 1), 30_000);
     return () => window.clearInterval(timer);
@@ -131,7 +125,12 @@ function NotificationCenter({ scope }: { scope: string }) {
     let disposed = false;
     let remove = () => {};
     void listenAndroidPush({
-      registered: () => { if (!disposed) setPushStatus("registered"); },
+      registered: (token) => {
+        if (!session) return;
+        void registerPushDevice(session.access_token, token).then(() => {
+          if (!disposed) setPushStatus("registered");
+        }).catch(() => { if (!disposed) setPushStatus("error"); });
+      },
       failed: () => { if (!disposed) setPushStatus("error"); },
       received: (notification) => {
         if (disposed) return;
@@ -140,7 +139,7 @@ function NotificationCenter({ scope }: { scope: string }) {
         seen.current.add(id);
         const appointmentId = typeof notification.data?.appointmentId === "string" ? notification.data.appointmentId : "";
         setNotices((items) => [{
-          id, appointmentId, kind: "workspace", title: notification.title ?? "Aviso do Charm",
+          id, appointmentId, kind: "workspace" as const, title: notification.title ?? "Aviso do Charm",
           detail: notification.body ?? "", createdAt: new Date().toISOString(), read: false,
         }, ...items].slice(0, 100));
         toast(notification.title ?? "Novo aviso do Charm", { description: notification.body ?? "", icon: <Sparkles size={18} />, duration: 5200 });
@@ -156,10 +155,11 @@ function NotificationCenter({ scope }: { scope: string }) {
     }).then((cleanup) => {
       if (disposed) { cleanup(); return; }
       remove = cleanup;
-      return enableAndroidPush(false);
+      if (preferences.deviceAlerts) return enableAndroidPush(false);
+      return undefined;
     }).catch(() => { if (!disposed) setPushStatus("error"); });
     return () => { disposed = true; remove(); };
-  }, []);
+  }, [session?.access_token, preferences.deviceAlerts]);
   useEffect(() => {
     const listener = LocalNotifications.addListener("localNotificationActionPerformed", (action) => {
       const id = action.notification.extra?.appointmentId;
@@ -192,7 +192,7 @@ function NotificationCenter({ scope }: { scope: string }) {
     });
     if (preferenceRef.current.sound) void playCharmSound(true, preferenceRef.current.volume);
     if (preferenceRef.current.vibration) navigator.vibrate?.(35);
-    if (preferenceRef.current.deviceAlerts) {
+    if (preferenceRef.current.deviceAlerts && pushStatus !== "registered") {
       void LocalNotifications.checkPermissions().then(async (permission) => {
         if (permission.display !== "granted") return;
         await ensureChannel();
@@ -207,7 +207,7 @@ function NotificationCenter({ scope }: { scope: string }) {
         });
       }).catch(() => undefined);
     }
-  }, [data, syncStatus, currentMembership, tick]);
+  }, [data, syncStatus, currentMembership, tick, pushStatus]);
 
   const testSound = async () => {
     const played = await playCharmSound(true, preferences.volume);
@@ -233,12 +233,16 @@ function NotificationCenter({ scope }: { scope: string }) {
     try {
       const result = await enableAndroidPush(true);
       if (result === "denied") setPermissionMessage("Permita notificações nas configurações do Android.");
-      else if (result === "registering") setPermissionMessage("Registrando o dispositivo no Firebase.");
+      else if (result === "registering") {
+        setPreferences((current) => ({ ...current, deviceAlerts: true }));
+        setPermissionMessage("Registrando o dispositivo para receber avisos.");
+      }
     } catch { setPushStatus("error"); }
   };
   const toggleDeviceAlerts = async () => {
     if (preferences.deviceAlerts) {
       setPreferences((current) => ({ ...current, deviceAlerts: false }));
+      if (session) void removePushDevice(session.access_token).catch(() => undefined);
       setPermissionMessage("");
       return;
     }
@@ -250,7 +254,7 @@ function NotificationCenter({ scope }: { scope: string }) {
       }
       await ensureChannel();
       setPreferences((current) => ({ ...current, deviceAlerts: true }));
-      setPermissionMessage("Alertas locais ativados enquanto o Charm estiver em uso.");
+      setPermissionMessage("Lembretes locais ativados. O recebimento remoto será registrado neste dispositivo.");
     } catch { setPermissionMessage("Não foi possível ativar os alertas neste dispositivo."); }
   };
   const unread = notices.filter((notice) => !notice.read).length;
@@ -275,11 +279,11 @@ function NotificationCenter({ scope }: { scope: string }) {
               <Button variant="outline" onClick={() => void testNotification()}>Testar notificação</Button>
             </div>
             <Button variant="outline" onClick={() => void enablePush()}>Registrar notificações push</Button>
-            {pushStatus === "registered" && <p className="text-xs text-muted-foreground">Dispositivo registrado no Firebase. O envio automático ainda depende do servidor.</p>}
+            {pushStatus === "registered" && preferences.deviceAlerts && <p className="text-xs text-muted-foreground">Dispositivo registrado para avisos remotos.</p>}
             {pushStatus === "error" && <p role="status" className="text-xs text-muted-foreground">Não foi possível registrar o dispositivo no Firebase.</p>}
             <Button variant="outline" onClick={() => void toggleDeviceAlerts()}>{preferences.deviceAlerts ? "Desativar alertas no celular" : "Ativar alertas no celular"}</Button>
             {permissionMessage && <p role="status" className="text-xs text-muted-foreground">{permissionMessage}</p>}
-      <p className="text-xs text-muted-foreground">Lembretes já programados podem aparecer com o app fechado. Novos eventos exigem o app ativo até a integração push.</p>
+      <p className="text-xs text-muted-foreground">Lembretes sincronizados são programados para 15 minutos antes. Avisos remotos exigem conexão e o serviço de envio configurado.</p>
           </div>
           <div className="flex items-center justify-between gap-2">
             <strong>Atividade recente</strong>

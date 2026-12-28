@@ -21,5 +21,15 @@ describe("eventos de notificação", () => {
       title: "Produto adicionado", permission: "inventory",
     });
   });
+  it("associa bônus ao profissional e identifica alterações na espera", () => {
+    const events = buildPushEvents({}, {
+      professionalBonuses: [{ id: "b1", professionalId: "p1" }],
+      waitingList: [{ id: "w1" }],
+    }, 6);
+    expect(events).toEqual(expect.arrayContaining([
+      expect.objectContaining({ title: "Bônus profissional adicionado", professionalId: "p1", permission: "commissions" }),
+      expect.objectContaining({ title: "Lista de espera adicionada", permission: "agenda" }),
+    ]));
+  });
 });
 

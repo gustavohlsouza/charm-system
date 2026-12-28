@@ -2,14 +2,14 @@ import { Capacitor } from "@capacitor/core";
 import { PushNotifications, type ActionPerformed, type PushNotificationSchema } from "@capacitor/push-notifications";
 
 export async function listenAndroidPush(callbacks: {
-  registered: () => void;
+  registered: (token: string) => void;
   failed: () => void;
   received: (notification: PushNotificationSchema) => void;
   opened: (action: ActionPerformed) => void;
 }) {
   if (Capacitor.getPlatform() !== "android") return () => {};
   const handles = await Promise.all([
-    PushNotifications.addListener("registration", () => callbacks.registered()),
+    PushNotifications.addListener("registration", (token) => callbacks.registered(token.value)),
     PushNotifications.addListener("registrationError", () => callbacks.failed()),
     PushNotifications.addListener("pushNotificationReceived", callbacks.received),
     PushNotifications.addListener("pushNotificationActionPerformed", callbacks.opened),

@@ -20,6 +20,12 @@ export function AndroidRuntime() {
     }
     const removeSounds = installClickSounds();
     void SplashScreen.hide().catch(() => undefined);
+    const resume = App.addListener("appStateChange", ({ isActive }) => {
+      if (isActive) {
+        window.dispatchEvent(new Event("focus"));
+        if (navigator.onLine) window.dispatchEvent(new Event("online"));
+      }
+    });
     const listener = App.addListener("backButton", ({ canGoBack }) => {
       if (document.querySelector('[role="dialog"]')) {
         document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
@@ -34,6 +40,7 @@ export function AndroidRuntime() {
       window.removeEventListener("offline", onOffline);
       removeSounds();
       void listener.then((handle) => handle.remove());
+      void resume.then((handle) => handle.remove());
     };
   }, []);
 

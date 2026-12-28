@@ -4,9 +4,11 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
+import { clearLocalReminders, removePushDevice } from "@/native/notification-lifecycle";
 import {
   charmAuth,
   charmSession,
@@ -35,6 +37,16 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 const selectedSalonKey = "charm-active-salon-v1";
+const membershipCacheKey = (userId: string) => `charm-memberships-v1:${userId}`;
+function cacheMemberships(userId: string, list: SalonMembership[]) {
+  try { localStorage.setItem(membershipCacheKey(userId), JSON.stringify(list)); } catch { /* Storage unavailable. */ }
+}
+function cachedMemberships(userId: string): SalonMembership[] {
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(membershipCacheKey(userId)) ?? "[]");
+    return Array.isArray(value) ? value as SalonMembership[] : [];
+  } catch { return []; }
+}
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<SupabaseSession | null>(null);
@@ -43,6 +55,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [flow, setFlow] = useState<"invite" | "recovery" | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const offlineRestored = useRef(false);
 
   const commitSession = useCallback((next: SupabaseSession | null) => {
     setSession(next);
@@ -62,6 +75,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       session.access_token,
     );
     const list = Array.isArray(result) ? result : [];
+    cacheMemberships(session.user.id, list);
     setMemberships(list);
     const remembered = selectedSalonId || sessionStorage.getItem(selectedSalonKey) || "";
     const nextId = list.some((item) => item.salon_id === remembered)
@@ -102,6 +116,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           if (!mounted) return;
           const result = Array.isArray(list) ? list : [];
           setMemberships(result);
+          cacheMemberships(next.user.id, result);
           const remembered = sessionStorage.getItem(selectedSalonKey) ?? "";
           const selected = result.some((item) => item.salon_id === remembered)
             ? remembered
@@ -109,8 +124,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setSelectedSalonId(selected);
           if (selected) sessionStorage.setItem(selectedSalonKey, selected);
         }
-      } catch {
-        if (mounted) commitSession(null);
+      } catch (error) {
+        const saved = charmSession.read();
+        if (mounted && saved && (error instanceof TypeError || !navigator.onLine)) {
+          offlineRestored.current = true;
+          const list = cachedMemberships(saved.user.id);
+          setSession(saved);
+          setMemberships(list);
+          const selected = list[0]?.salon_id ?? "";
+          setSelectedSalonId(selected);
+          if (selected) sessionStorage.setItem(selectedSalonKey, selected);
+        } else if (mounted) commitSession(null);
       } finally {
         if (mounted) setLoading(false);
       }
@@ -128,9 +152,39 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       void charmAuth
         .refresh(session.refresh_token)
         .then(commitSession)
-        .catch(() => commitSession(null));
+        .catch((error: unknown) => {
+          if (!(error instanceof TypeError) && navigator.onLine) commitSession(null);
+        });
     }, delay);
     return () => window.clearTimeout(timer);
+  }, [session, commitSession]);
+
+  useEffect(() => {
+    if (!session) return;
+    let refreshing = false;
+    const reconnect = async () => {
+      if (!navigator.onLine || refreshing ||
+        (!offlineRestored.current && session.expires_at * 1000 > Date.now() + 60_000)) return;
+      refreshing = true;
+      try {
+        const next = session.expires_at * 1000 <= Date.now() + 60_000
+          ? await charmAuth.refresh(session.refresh_token) : session;
+        const list = await charmAuth.rpc<SalonMembership[]>("my_salon_memberships", {}, next.access_token);
+        cacheMemberships(next.user.id, list);
+        offlineRestored.current = false;
+        commitSession(next);
+        setMemberships(list);
+        const remembered = sessionStorage.getItem(selectedSalonKey);
+        setSelectedSalonId(list.some((item) => item.salon_id === remembered) ? remembered! : (list[0]?.salon_id ?? ""));
+      } catch { /* Retry when the app reconnects or resumes. */ }
+      finally { refreshing = false; }
+    };
+    window.addEventListener("online", reconnect);
+    window.addEventListener("focus", reconnect);
+    return () => {
+      window.removeEventListener("online", reconnect);
+      window.removeEventListener("focus", reconnect);
+    };
   }, [session, commitSession]);
 
   const signIn = useCallback(
@@ -144,6 +198,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         next.access_token,
       );
       setMemberships(Array.isArray(list) ? list : []);
+    cacheMemberships(next.user.id, Array.isArray(list) ? list : []);
       setFlow(null);
     },
     [commitSession],
@@ -152,7 +207,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const active = session;
     commitSession(null);
     setFlow(null);
-    if (active) await charmAuth.signOut(active.access_token).catch(() => undefined);
+    if (active) {
+      await Promise.allSettled([
+        clearLocalReminders(active.user.id),
+        removePushDevice(active.access_token),
+      ]);
+      await charmAuth.signOut(active.access_token).catch(() => undefined);
+    }
   }, [commitSession, session]);
   const resetPassword = useCallback(async (email: string) => {
     setError("");
