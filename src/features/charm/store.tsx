@@ -20,6 +20,7 @@ import { watchWorkspace } from "./workspace-live";
 import { mergeWorkspace } from "./workspace-merge";
 import { buildHistory } from "./business-history";
 import { resourceConflict } from "./daily-operations";
+import { buildPushEvents } from "../../../supabase/functions/_shared/notification-events";
 import type { Appointment, AppointmentSaveResult, CharmData, EditorState, Status } from "./types";
 interface Confirmation {
   title: string;
@@ -372,6 +373,11 @@ export function CharmProvider({ children }: { children: ReactNode }) {
             if (salonIdRef.current !== membership.salon_id) return;
             versionRef.current = nextVersion;
             serverSnapshotRef.current = candidate;
+              const events = buildPushEvents(
+                snapshot as unknown as Parameters<typeof buildPushEvents>[0],
+                candidate as unknown as Parameters<typeof buildPushEvents>[1], nextVersion,
+              );
+              if (events.length) void charmAuth.sendPushEvents(token, membership.salon_id, events).catch(() => undefined);
             const visible = dataRef.current;
             try {
               const rebased = visible === next ? candidate : mergeWorkspace(next, visible, candidate);

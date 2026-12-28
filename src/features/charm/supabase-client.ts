@@ -183,6 +183,11 @@ export const charmAuth = {
       token,
     );
   },
+  async sendPushEvents(token: string, salonId: string, events: unknown[]) {
+    return request("/functions/v1/charm-notify", {
+      method: "POST", body: JSON.stringify({ salonId, events }),
+    }, token);
+  },
   async rpc<T>(name: string, args: Record<string, unknown>, token: string): Promise<T> {
     return request<T>(
       `/rest/v1/rpc/${name}`,

@@ -1,0 +1,99 @@
+type Row = Record<string, unknown> & { id: string };
+type Workspace = {
+  appointments?: Row[];
+  clients?: Row[];
+  professionals?: Row[];
+  services?: Row[];
+  products?: Row[];
+  stockMovements?: Row[];
+  suppliers?: Row[];
+  purchases?: Row[];
+  cashSessions?: Row[];
+  transactions?: Row[];
+  commissionPayments?: Row[];
+  professionalBonuses?: Row[];
+  waitingList?: Row[];
+};
+
+export type PushEvent = {
+  id: string;
+  title: string;
+  body: string;
+  permission: string;
+  professionalId?: string;
+  appointmentId?: string;
+};
+
+const sections = [
+  ["clients", "clients", "Cliente"],
+  ["professionals", "team", "Profissional"],
+  ["services", "services", "Serviço"],
+  ["products", "inventory", "Produto"],
+  ["stockMovements", "inventory", "Movimentação de estoque"],
+  ["suppliers", "inventory", "Fornecedor"],
+  ["purchases", "inventory", "Compra"],
+  ["cashSessions", "finance", "Caixa"],
+  ["transactions", "finance", "Lançamento financeiro"],
+  ["commissionPayments", "finance", "Repasse de comissão"],
+  ["professionalBonuses", "commissions", "Bônus profissional"],
+  ["waitingList", "agenda", "Lista de espera"],
+] as const;
+
+function fingerprint(value: unknown) {
+  const text = JSON.stringify(value) ?? "";
+  let hash = 2166136261;
+  for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 16777619);
+  return (hash >>> 0).toString(36);
+}
+
+function index(rows: Row[] | undefined) {
+  return new Map((rows ?? []).map((row) => [row.id, row]));
+}
+
+// Called with two consecutive saved versions of the same salon workspace.
+export function buildPushEvents(before: Workspace, after: Workspace, version: number): PushEvent[] {
+  const events: PushEvent[] = [];
+  const oldAppointments = index(before.appointments);
+  for (const item of after.appointments ?? []) {
+    const old = oldAppointments.get(item.id);
+    if (old && JSON.stringify(old) === JSON.stringify(item)) continue;
+    let title = "Comanda atualizada";
+    if (!old) title = "Novo agendamento";
+    else if (old["status"] !== item["status"] && item["status"] === "concluido") title = "Comanda finalizada";
+    else if (old["status"] !== item["status"] && item["status"] === "cancelado") title = "Agendamento cancelado";
+    else if (old["date"] !== item["date"] || old["time"] !== item["time"] ||
+      old["professionalId"] !== item["professionalId"]) title = "Agendamento alterado";
+    events.push({
+      id: `${version}:appointments:${item.id}`, title,
+      body: "Abra o Charm para consultar os detalhes.",
+      permission: "agenda", appointmentId: item.id,
+      ...(typeof item["professionalId"] === "string" ? { professionalId: item["professionalId"] } : {}),
+    });
+  }
+  const newAppointments = index(after.appointments);
+  for (const item of oldAppointments.values()) {
+    if (newAppointments.has(item.id)) continue;
+    events.push({
+      id: `${version}:appointments:${item.id}:removed`, title: "Agendamento removido",
+      body: "Abra o Charm para consultar os detalhes.", permission: "agenda", appointmentId: item.id,
+      ...(typeof item["professionalId"] === "string" ? { professionalId: item["professionalId"] } : {}),
+    });
+  }
+  for (const [section, permission, label] of sections) {
+    const oldRows = index(before[section]), newRows = index(after[section]);
+    for (const id of new Set([...oldRows.keys(), ...newRows.keys()])) {
+      const old = oldRows.get(id), current = newRows.get(id);
+      if (JSON.stringify(old) === JSON.stringify(current)) continue;
+      const feminine = section === "stockMovements" || section === "waitingList" || section === "purchases";
+      const action = !old ? (feminine ? "adicionada" : "adicionado") :
+        !current ? (feminine ? "removida" : "removido") : (feminine ? "atualizada" : "atualizado");
+      events.push({
+        id: `${version}:${section}:${id}:${fingerprint(current)}`,
+        title: `${label} ${action}`, body: "Há uma alteração no salão.", permission,
+        ...(section === "professionalBonuses" && typeof (current ?? old)?.["professionalId"] === "string"
+          ? { professionalId: (current ?? old)!["professionalId"] as string } : {}),
+      });
+    }
+  }
+  return events;
+}
