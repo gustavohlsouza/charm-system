@@ -107,8 +107,13 @@ export function EntityEditor() {
     >
       <DialogContent
         className={
-          editor?.kind === "appointment" && !booking && !arrival ? "command-dialog" : "dialog-scroll max-w-[570px]"
+          booking || arrival ? "booking-dialog" :
+          editor?.kind === "appointment" ? "command-dialog" : "dialog-scroll max-w-[570px]"
         }
+        onOpenAutoFocus={booking || arrival ? (event) => {
+          event.preventDefault();
+          (event.target as HTMLElement | null)?.focus();
+        } : undefined}
       >
         {booking && editor ? <BookingForm key={`booking-${editor.id ?? "new"}`} editor={editor} /> :
         arrival && selectedAppointment ? <BookingArrival key={selectedAppointment.id} appointment={selectedAppointment} /> :

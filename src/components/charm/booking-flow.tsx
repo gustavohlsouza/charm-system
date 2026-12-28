@@ -9,6 +9,7 @@ import { useAuth } from "@/features/charm/auth-context";
 import { appointmentServiceIds, appointmentServiceNames, dateLabel, money, statusLabels } from "@/features/charm/logic";
 import { servicePrice } from "@/features/charm/workflows";
 import type { Appointment, Client, EditorState } from "@/features/charm/types";
+import "./booking-flow.css";
 
 export function BookingForm({ editor }: { editor: EditorState }) {
   const { data, today, saveAppointment, update, waitForSync, closeEditor, can } = useCharm();
@@ -74,10 +75,13 @@ export function BookingForm({ editor }: { editor: EditorState }) {
     finally { setBusy(false); }
   };
   const handleSubmit = (e: FormEvent) => { e.preventDefault(); void submit(); };
-  return <>
+  return <div className="booking-dialog-layout">
+    <div className="booking-dialog-heading">
     <DialogHeader><DialogTitle>{original ? "Editar agendamento" : "Novo agendamento"}</DialogTitle>
-      <DialogDescription>Reserve o horário da cliente. A cobrança acontece após o atendimento.</DialogDescription></DialogHeader>
-    <form onSubmit={handleSubmit} className="grid gap-4">
+      <DialogDescription>Reserve o horário. A cobrança acontece após o atendimento.</DialogDescription></DialogHeader>
+    </div>
+    <form onSubmit={handleSubmit} className="booking-form">
+      <div className="booking-fields">
       <label className="grid gap-1.5 text-sm font-medium">Cliente
         <Input list="booking-clients" value={query} placeholder="Buscar pelo nome" onChange={(e) => {
           const value = e.target.value; setQuery(value);
@@ -101,7 +105,7 @@ export function BookingForm({ editor }: { editor: EditorState }) {
             .map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
         </select>
       </label>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="booking-date-row">
         <label className="grid gap-1.5 text-sm font-medium">Data<Input type="date" autoFocus={editor.focusField === "date"} value={date} onChange={(e) => setDate(e.target.value)} /></label>
         <label className="grid gap-1.5 text-sm font-medium">Horário<Input type="time" step="60" value={time} onChange={(e) => setTime(e.target.value)} /></label>
       </div>
@@ -118,7 +122,7 @@ export function BookingForm({ editor }: { editor: EditorState }) {
         </div>)}
         <Button type="button" variant="ghost" className="justify-start" onClick={() => setServices((all) => [...all, ""])}><Plus /> Adicionar serviço</Button>
       </div>
-      <div className="flex items-center justify-between rounded-lg border bg-muted/30 p-3 text-sm">
+      <div className="booking-estimate">
         <span className="flex items-center gap-2 text-muted-foreground"><Clock3 size={16} /> {duration} min</span>
         <strong>Previsto {money(prices.reduce((a, b) => a + b, 0))}</strong>
       </div>
@@ -127,10 +131,11 @@ export function BookingForm({ editor }: { editor: EditorState }) {
         <span>O horário já tem um atendimento de {conflict}.</span>
         <Button type="button" variant="outline" disabled={busy} onClick={() => void submit(true)}>Forçar encaixe</Button>
       </div>}
-      <DialogFooter><Button type="button" variant="outline" onClick={closeEditor}>Cancelar</Button>
+      </div>
+      <DialogFooter className="booking-actions"><Button type="button" variant="outline" onClick={closeEditor}>Cancelar</Button>
         <Button type="submit" disabled={busy}>{busy ? "Salvando…" : "Salvar agendamento"}</Button></DialogFooter>
     </form>
-  </>;
+  </div>;
 }
 
 export function BookingArrival({ appointment }: { appointment: Appointment }) {
@@ -153,9 +158,12 @@ export function BookingArrival({ appointment }: { appointment: Appointment }) {
     if (synced) openEditor({ kind: "appointment", id: appointment.id, appointmentView: "command" });
     else setError("Não foi possível confirmar a chegada. Tente novamente.");
   };
-  return <>
+  return <div className="booking-dialog-layout">
+    <div className="booking-dialog-heading">
     <DialogHeader><DialogTitle>{client?.name ?? "Cliente"}</DialogTitle>
       <DialogDescription>Agendamento · {dateLabel(appointment.date)} · {statusLabels[appointment.status]}</DialogDescription></DialogHeader>
+    </div>
+    <div className="booking-fields">
     <div className="divide-y rounded-lg border">
       {(inactive ? [appointment] : group).map((a) => <div key={a.id} className="grid gap-1 p-3 text-sm">
         <span className="flex items-center gap-2 font-medium"><Scissors size={16} /> {appointmentServiceNames(a, data.services)}</span>
@@ -166,7 +174,8 @@ export function BookingArrival({ appointment }: { appointment: Appointment }) {
       </div>)}
     </div>
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-    <DialogFooter className="gap-2">
+    </div>
+    <DialogFooter className="booking-actions">
       {can("agenda") && !inactive && appointment.status === "pendente" && <Button variant="outline" onClick={() => changeStatus(appointment.id, "confirmado")}>Confirmar horário</Button>}
       {can("agenda") && !inactive && <Button variant="outline" onClick={() => openEditor({ kind: "appointment", id: appointment.id, appointmentView: "booking" })}><CalendarDays /> Reagendar</Button>}
       {can("agenda") && !inactive && <Button variant="ghost" onClick={() => confirm({ title: "Cancelar agendamento?",
@@ -174,5 +183,5 @@ export function BookingArrival({ appointment }: { appointment: Appointment }) {
         onConfirm: () => { changeStatus(appointment.id, "cancelado"); closeEditor(); } })}>Cancelar horário</Button>}
       {!inactive && <Button disabled={busy || !can("agenda")} onClick={() => void arrive()}>{busy ? "Registrando…" : "Registrar chegada e abrir comanda"}</Button>}
     </DialogFooter>
-  </>;
+  </div>;
 }
