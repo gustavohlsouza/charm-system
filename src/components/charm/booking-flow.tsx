@@ -10,7 +10,8 @@ import { appointmentServiceIds, appointmentServiceNames, dateLabel, money, statu
 import { servicePrice } from "@/features/charm/workflows";
 import type { Appointment, Client, EditorState } from "@/features/charm/types";
 import "./booking-flow.css";
-import { BookingClientPicker } from "./booking-client-picker";
+import { BookingClientPicker, findBookingClients } from "./booking-client-picker";
+import { BookingReceptionRequest } from "./booking-reception-request";
 
 export function BookingForm({ editor }: { editor: EditorState }) {
   const { data, today, saveAppointment, update, waitForSync, closeEditor, can } = useCharm();
@@ -93,6 +94,13 @@ export function BookingForm({ editor }: { editor: EditorState }) {
           <label className="grid gap-1 text-xs">Aniversário opcional<Input type="date" value={birthday} onChange={(e) => setBirthday(e.target.value)} /></label>
           <Button type="button" variant="outline" onClick={register}>Cadastrar e continuar</Button>
         </div>)}
+      {!clientId && query.trim() && !can("clients") && !findBookingClients(data.clients, query).length &&
+        <BookingReceptionRequest client={query} date={date} time={time}
+          professional={data.professionals.find((p) => p.id === professionalId)?.name ?? ""}
+          services={services.flatMap((id) => {
+            const service = data.services.find((s) => s.id === id);
+            return service ? [service.name] : [];
+          })} />}
       <label className="grid gap-1.5 text-sm font-medium">Profissional
         <select className="form-select" value={professionalId} disabled={Boolean(ownId)} onChange={(e) => setProfessionalId(e.target.value)}>
           <option value="">Selecione</option>
