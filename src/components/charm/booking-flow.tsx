@@ -159,7 +159,7 @@ export function BookingForm({ editor }: { editor: EditorState }) {
 }
 
 export function BookingArrival({ appointment }: { appointment: Appointment }) {
-  const { data, can, update, waitForSync, openEditor, closeEditor, confirm, changeStatus } = useCharm();
+  const { data, can, update, waitForSync, openEditor, changeStatus } = useCharm();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const client = data.clients.find((c) => c.id === appointment.clientId);
@@ -198,9 +198,8 @@ export function BookingArrival({ appointment }: { appointment: Appointment }) {
     <DialogFooter className="booking-actions">
       {can("agenda") && !inactive && appointment.status === "pendente" && <Button variant="outline" onClick={() => changeStatus(appointment.id, "confirmado")}>Confirmar horário</Button>}
       {can("agenda") && !inactive && <Button variant="outline" onClick={() => openEditor({ kind: "appointment", id: appointment.id, appointmentView: "booking" })}><CalendarDays /> Reagendar</Button>}
-      {can("agenda") && !inactive && <Button variant="ghost" onClick={() => confirm({ title: "Cancelar agendamento?",
-        description: "Este horário ficará cancelado no histórico.", action: "Cancelar agendamento", destructive: true,
-        onConfirm: () => { changeStatus(appointment.id, "cancelado"); closeEditor(); } })}>Cancelar horário</Button>}
+      {can("agenda") && !inactive && <Button type="button" variant="ghost"
+        onClick={() => changeStatus(appointment.id, "cancelado")}>Cancelar horário</Button>}
       {!inactive && <Button disabled={busy || !can("agenda")} onClick={() => void arrive()}>{busy ? "Registrando…" : "Registrar chegada e abrir comanda"}</Button>}
     </DialogFooter>
   </div>;
