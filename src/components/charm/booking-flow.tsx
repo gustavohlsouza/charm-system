@@ -12,6 +12,7 @@ import type { Appointment, Client, EditorState } from "@/features/charm/types";
 import "./booking-flow.css";
 import { BookingClientPicker, findBookingClients } from "./booking-client-picker";
 import { BookingReceptionRequest } from "./booking-reception-request";
+import { possibleClientMatches } from "@/features/charm/client-matches";
 
 export function BookingForm({ editor }: { editor: EditorState }) {
   const { data, today, saveAppointment, update, waitForSync, closeEditor, can } = useCharm();
@@ -32,14 +33,22 @@ export function BookingForm({ editor }: { editor: EditorState }) {
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [birthday, setBirthday] = useState("");
+  const duplicates = possibleClientMatches(data.clients, query, phone);
+  const selectExisting = (client: Client) => {
+    setClientId(client.id); setQuery(client.name); setNewClient(false); setError("");
+    setPhone(""); setEmail(""); setBirthday("");
+  };
   const register = () => {
     if (!query.trim() || phone.replace(/\D/g, "").length < 10) {
       setError("Informe o nome e um telefone com DDD."); return;
     }
+    if (duplicates.some((match) => match.samePhone)) {
+      setError("Este telefone já consta em um cadastro. Selecione a cliente existente abaixo."); return;
+    }
     const client: Client = { id: crypto.randomUUID(), name: query.trim(), phone: phone.trim(),
       email: email.trim(), birthday, notes: "" };
     if (!update((d) => ({ ...d, clients: [...d.clients, client] }), "Cliente cadastrada.")) return;
-    setClientId(client.id); setNewClient(false); setError("");
+    selectExisting(client);
   };
   const prices = services.map((id, i) => original && professionalId === original.professionalId &&
     appointmentServiceIds(original)[i] === id
@@ -92,6 +101,14 @@ export function BookingForm({ editor }: { editor: EditorState }) {
           <Input type="tel" placeholder="Telefone com DDD" value={phone} onChange={(e) => setPhone(e.target.value)} />
           <Input type="email" placeholder="E-mail opcional" value={email} onChange={(e) => setEmail(e.target.value)} />
           <label className="grid gap-1 text-xs">Aniversário opcional<Input type="date" value={birthday} onChange={(e) => setBirthday(e.target.value)} /></label>
+          {duplicates.length > 0 && <div className="grid gap-2 rounded-md border border-amber-400 p-3 text-sm">
+            <strong>Possível cadastro existente</strong>
+            <p className="text-muted-foreground">Confira antes de cadastrar outra cliente.</p>
+            {duplicates.map(({ client, samePhone }) => <Button key={client.id} type="button" variant="outline"
+              className="h-auto justify-start whitespace-normal text-left" onClick={() => selectExisting(client)}>
+              Usar {client.name}{samePhone ? " · mesmo telefone" : " · mesmo nome"}
+            </Button>)}
+          </div>}
           <Button type="button" variant="outline" onClick={register}>Cadastrar e continuar</Button>
         </div>)}
       {!clientId && query.trim() && !can("clients") && !findBookingClients(data.clients, query).length &&
