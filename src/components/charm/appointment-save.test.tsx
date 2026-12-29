@@ -8,9 +8,10 @@ const mocks = vi.hoisted(() => ({
   navigate: vi.fn(),
   save: vi.fn(),
   close: vi.fn(),
+  membership: { current: null as null | { role: string; professional_id: string } },
 }));
 vi.mock("@/features/charm/store", () => ({ useCharm: mocks.charm }));
-vi.mock("@/features/charm/auth-context", () => ({ useAuth: () => ({ currentMembership: null }) }));
+vi.mock("@/features/charm/auth-context", () => ({ useAuth: () => ({ currentMembership: mocks.membership.current }) }));
 vi.mock("@tanstack/react-router", async (original) => ({
   ...await original<typeof import("@tanstack/react-router")>(),
   useNavigate: () => mocks.navigate,
@@ -18,6 +19,7 @@ vi.mock("@tanstack/react-router", async (original) => ({
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.membership.current = null;
   const data = createEmptyWorkspace();
   data.clients = [{ id: "c1", name: "Ana Silva", phone: "11999999999", email: "", birthday: "", notes: "" }];
   data.professionals = [{ id: "p1", name: "Carla", specialty: "Unhas", phone: "", color: "sage", commission: 30, active: true }];
@@ -29,10 +31,36 @@ beforeEach(() => {
 });
 
 function selectClient() {
-  fireEvent.change(screen.getByPlaceholderText("Buscar pelo nome"), { target: { value: "Ana Silva" } });
+  fireEvent.change(screen.getByPlaceholderText("Buscar pelo nome"), { target: { value: "Ana" } });
+  fireEvent.click(screen.getByRole("option", { name: "Ana Silva" }));
   const service = screen.getByRole("combobox", { name: "Serviço 1" }) as HTMLSelectElement;
   fireEvent.change(service, { target: { value: service.options[1]!.value } });
 }
+
+it("mostra sugestões pelo nome parcial e permite selecionar pelo teclado", () => {
+  render(<EntityEditor />);
+  const input = screen.getByRole("combobox", { name: "Cliente" });
+  fireEvent.change(input, { target: { value: "silv" } });
+  expect(screen.getByRole("option", { name: "Ana Silva" })).toBeVisible();
+  fireEvent.keyDown(input, { key: "ArrowDown" });
+  fireEvent.keyDown(input, { key: "Enter" });
+  expect(screen.getByText("Cliente selecionada")).toBeVisible();
+  expect(input).toHaveValue("Ana Silva");
+});
+
+it("informa quando não há clientes correspondentes", () => {
+  render(<EntityEditor />);
+  fireEvent.change(screen.getByRole("combobox", { name: "Cliente" }), { target: { value: "Inexistente" } });
+  expect(screen.getByRole("status")).toHaveTextContent("Nenhuma cliente encontrada");
+});
+
+it("permite à profissional selecionar uma cliente disponível sem correspondência exata", () => {
+  mocks.membership.current = { role: "professional", professional_id: "p1" };
+  render(<EntityEditor />);
+  fireEvent.change(screen.getByRole("combobox", { name: "Cliente" }), { target: { value: "silva" } });
+  fireEvent.click(screen.getByRole("option", { name: "Ana Silva" }));
+  expect(screen.getByText("Cliente selecionada")).toBeVisible();
+});
 
 describe("salvar agendamento", () => {
   it("aguarda a confirmação antes de fechar e abrir o dia escolhido", async () => {
