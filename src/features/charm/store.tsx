@@ -593,8 +593,8 @@ export function CharmProvider({ children }: { children: ReactNode }) {
     return success ? null : { kind: "error", message: "Não foi possível salvar o agendamento." };
   };
   const changeStatus = (id: string, status: Status) => {
-    const apply = () =>
-      update(
+    const apply = () => {
+      const saved = update(
         (current) => {
           const previous = current.appointments.find((item) => item.id === id);
           if (!previous) return current;
@@ -625,6 +625,13 @@ export function CharmProvider({ children }: { children: ReactNode }) {
             ? "Não comparecimento registrado no histórico."
             : "Agendamento confirmado.",
       );
+      if (saved && status === "cancelado") {
+        void waitForSync().then((confirmed) => {
+          if (confirmed) setEditor((current) =>
+            current?.kind === "appointment" && current.id === id ? null : current);
+        });
+      }
+    };
     if (status === "cancelado") {
       const completed =
         dataRef.current.appointments.find((item) => item.id === id)?.status === "concluido";

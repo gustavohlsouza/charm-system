@@ -99,6 +99,22 @@ describe("salvar agendamento", () => {
 });
 
 describe("chegada da cliente", () => {
+  it("encaminha o cancelamento para uma única confirmação", () => {
+    const data = createEmptyWorkspace();
+    data.clients = [{ id: "c1", name: "Ana Silva", phone: "", email: "", birthday: "", notes: "" }];
+    data.appointments = [{ id: "a1", clientId: "c1", serviceId: data.services[0]!.id,
+      professionalId: "p1", date: "2026-12-19", time: "09:00", duration: 30,
+      price: 45, status: "pendente", notes: "" }];
+    const changeStatus = vi.fn();
+    const confirm = vi.fn();
+    mocks.charm.mockReturnValue({ data, editor: { kind: "appointment", id: "a1" },
+      can: () => true, changeStatus, confirm });
+    render(<EntityEditor />);
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar horário" }));
+    expect(changeStatus).toHaveBeenCalledTimes(1);
+    expect(changeStatus).toHaveBeenCalledWith("a1", "cancelado");
+    expect(confirm).not.toHaveBeenCalled();
+  });
   it("agrupa horários do mesmo dia antes de abrir a comanda", async () => {
     const data = createEmptyWorkspace();
     data.clients = [{ id: "c1", name: "Ana Silva", phone: "", email: "", birthday: "", notes: "" }];
