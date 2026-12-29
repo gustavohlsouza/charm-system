@@ -62,6 +62,18 @@ it("permite à profissional selecionar uma cliente disponível sem correspondên
   expect(screen.getByText("Cliente selecionada")).toBeVisible();
 });
 
+it("prepara um pedido para a recepção quando a cliente não está disponível", () => {
+  mocks.membership.current = { role: "professional", professional_id: "p1" };
+  const state = mocks.charm();
+  mocks.charm.mockReturnValue({ ...state, can: () => false });
+  render(<EntityEditor />);
+  fireEvent.change(screen.getByRole("combobox", { name: "Cliente" }), { target: { value: "Maria Nova" } });
+  fireEvent.click(screen.getByRole("button", { name: "Preparar pedido à recepção" }));
+  const request = screen.getByRole("textbox", { name: "Pedido para a recepção" }) as HTMLTextAreaElement;
+  expect(request.value).toContain("Cliente: Maria Nova");
+  expect(request.value).toContain("Horário:");
+});
+
 describe("salvar agendamento", () => {
   it("aguarda a confirmação antes de fechar e abrir o dia escolhido", async () => {
     let finish: (value: null) => void = () => {};
