@@ -10,6 +10,7 @@ import { appointmentServiceIds, appointmentServiceNames, dateLabel, money, statu
 import { servicePrice } from "@/features/charm/workflows";
 import type { Appointment, Client, EditorState } from "@/features/charm/types";
 import "./booking-flow.css";
+import { BookingClientPicker } from "./booking-client-picker";
 
 export function BookingForm({ editor }: { editor: EditorState }) {
   const { data, today, saveAppointment, update, waitForSync, closeEditor, can } = useCharm();
@@ -30,7 +31,6 @@ export function BookingForm({ editor }: { editor: EditorState }) {
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [birthday, setBirthday] = useState("");
-  const normalize = (s: string) => s.trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const register = () => {
     if (!query.trim() || phone.replace(/\D/g, "").length < 10) {
       setError("Informe o nome e um telefone com DDD."); return;
@@ -82,14 +82,9 @@ export function BookingForm({ editor }: { editor: EditorState }) {
     </div>
     <form onSubmit={handleSubmit} className="booking-form">
       <div className="booking-fields">
-      <label className="grid gap-1.5 text-sm font-medium">Cliente
-        <Input list="booking-clients" value={query} placeholder="Buscar pelo nome" onChange={(e) => {
-          const value = e.target.value; setQuery(value);
-          setClientId(data.clients.find((c) => normalize(c.name) === normalize(value))?.id ?? "");
-          setNewClient(false);
-        }} />
-        <datalist id="booking-clients">{data.clients.map((c) => <option key={c.id} value={c.name} />)}</datalist>
-      </label>
+      <BookingClientPicker clients={data.clients} value={clientId} query={query}
+        onQueryChange={(value) => { setQuery(value); setClientId(""); setNewClient(false); }}
+        onSelect={(client) => { setClientId(client.id); setQuery(client.name); setNewClient(false); setError(""); }} />
       {!clientId && query.trim() && can("clients") && (!newClient
         ? <Button type="button" variant="outline" onClick={() => setNewClient(true)}><Plus /> Cadastrar cliente aqui</Button>
         : <div className="grid gap-2 rounded-lg border bg-muted/30 p-3">

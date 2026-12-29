@@ -52,6 +52,54 @@
   min-width: 0;
   max-width: 100%;
 }
+.booking-client-picker {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.booking-client-input { position: relative; min-width: 0; }
+.booking-client-input > svg {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--muted-foreground);
+  pointer-events: none;
+}
+.booking-client-input input { padding-left: 38px; }
+.booking-client-results {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card);
+  overflow: hidden;
+}
+.booking-client-results [role="listbox"] {
+  max-height: min(230px, 32dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.booking-client-results [role="option"] {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  font-size: 14px;
+  cursor: pointer;
+}
+.booking-client-results [role="option"]:hover,
+.booking-client-results [role="option"][aria-selected="true"] { background: var(--muted); }
+.booking-client-results p { padding: 10px 12px; font-size: 13px; color: var(--muted-foreground); }
+.booking-client-selected {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
 .booking-fields input[type="date"], .booking-fields input[type="time"] {
   display: block;
   -webkit-appearance: none;
