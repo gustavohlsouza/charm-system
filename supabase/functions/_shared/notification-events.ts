@@ -50,6 +50,22 @@ function index(rows: Row[] | undefined) {
   return new Map((rows ?? []).map((row) => [row.id, row]));
 }
 
+const money = (value: number) => new Intl.NumberFormat("pt-BR", {
+  style: "currency", currency: "BRL",
+}).format(value);
+
+function completedPayment(item: Row, clientName = "Cliente", professionalName = "Profissional") {
+  const total = Math.max(0, Number(item["price"] ?? 0));
+  const paid = Array.isArray(item["payments"])
+    ? item["payments"].reduce((sum, payment) => sum + (payment && typeof payment === "object" ? Math.max(0, Number((payment as Record<string, unknown>)["amount"] ?? 0)) : 0), 0)
+    : 0;
+  const balance = Math.max(0, total - paid);
+  return {
+    title: total > 0 && balance <= 0.01 ? "Pagamento concluído" : "Comanda finalizada",
+    detail: `${clientName} · ${professionalName} · Recebido ${money(paid)} de ${money(total)}${balance > 0.01 ? ` · Em aberto ${money(balance)}` : ""}`,
+  };
+}
+
 // Called with two consecutive saved versions of the same salon workspace.
 export function buildPushEvents(before: Workspace, after: Workspace, version: number): PushEvent[] {
   const events: PushEvent[] = [];
@@ -59,13 +75,41 @@ export function buildPushEvents(before: Workspace, after: Workspace, version: nu
     if (old && JSON.stringify(old) === JSON.stringify(item)) continue;
     let title = "Comanda atualizada";
     if (!old) title = "Novo agendamento";
-    else if (old["status"] !== item["status"] && item["status"] === "concluido") title = "Comanda finalizada";
+    else if (old["status"] !== item["status"] && item["status"] === "concluido") {
+      const client = (after.clients ?? []).find((entry) => entry.id === item["clientId"]);
+      const professional = (after.professionals ?? []).find((entry) => entry.id === item["professionalId"]);
+      title = completedPayment(item,
+        typeof client?.["name"] === "string" ? client["name"] : "Cliente",
+        typeof professional?.["name"] === "string" ? professional["name"] : "Profissional").title;
+    }
     else if (old["status"] !== item["status"] && item["status"] === "cancelado") title = "Agendamento cancelado";
     else if (old["date"] !== item["date"] || old["time"] !== item["time"] ||
       old["professionalId"] !== item["professionalId"]) title = "Agendamento alterado";
+    const client = (after.clients ?? []).find((entry) => entry.id === item["clientId"]);
+    const professional = (after.professionals ?? []).find((entry) => entry.id === item["professionalId"]);
+    const day = typeof item["date"] === "string" ? item["date"].split("-").reverse().join("/") : "";
+    const when = day && typeof item["time"] === "string" ? `${day} às ${item["time"]}` : "";
+    const appointmentDetails = [typeof client?.["name"] === "string" ? client["name"] : "Cliente",
+      typeof professional?.["name"] === "string" ? professional["name"] : "Profissional", when].filter(Boolean).join(" · ");
+    const serviceNames = (Array.isArray(item["serviceIds"]) ? item["serviceIds"] : [item["serviceId"]])
+      .map((id) => (after.services ?? []).find((service) => service.id === id)?.["name"])
+      .filter((name): name is string => typeof name === "string");
+    const clientName = typeof client?.["name"] === "string" ? client["name"] : "Cliente";
+    const professionalName = typeof professional?.["name"] === "string" ? professional["name"] : "Profissional";
+    const paid = Array.isArray(item["payments"])
+      ? item["payments"].reduce((sum, payment) => sum + (payment && typeof payment === "object" ? Math.max(0, Number((payment as Record<string, unknown>)["amount"] ?? 0)) : 0), 0)
+      : 0;
+    const body = title === "Pagamento concluído" || title === "Comanda finalizada"
+      ? completedPayment(item, clientName, professionalName).detail
+      : title === "Novo agendamento"
+        ? [appointmentDetails, serviceNames.slice(0, 2).join(" + "), money(Math.max(0, Number(item["price"] ?? 0)))].filter(Boolean).join(" · ")
+        : title === "Comanda atualizada"
+          ? [appointmentDetails, `Total ${money(Math.max(0, Number(item["price"] ?? 0))) }`, `Recebido ${money(paid)}`].join(" · ")
+          : title === "Agendamento alterado" || title === "Agendamento cancelado"
+            ? appointmentDetails : "Abra o Charm para consultar os detalhes.";
     events.push({
       id: `${version}:appointments:${item.id}`, title,
-      body: "Abra o Charm para consultar os detalhes.",
+      body,
       permission: "agenda", appointmentId: item.id,
       ...(typeof item["professionalId"] === "string" ? { professionalId: item["professionalId"] } : {}),
     });
