@@ -22,6 +22,11 @@ function SalonAgendaPage({ initialDate }: { initialDate?: string | undefined }) 
   const { data, today, openEditor, changeStatus, update } = useCharm();
   const { currentMembership } = useAuth();
   const isProfessional = currentMembership?.role === "professional";
+  const isNativeApp = typeof window !== "undefined" && (
+    (window as Window & { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.() === true ||
+    document.documentElement.dataset["nativeApp"] === "android"
+  );
+  const showAllProfessionals = !isNativeApp && !isProfessional;
   const assignedProfessionalId = currentMembership?.professional_id ?? "";
   const [selected, setSelected] = useState<string | null>(null);
   const [professionalId, setProfessionalId] = useState("");
@@ -49,7 +54,7 @@ function SalonAgendaPage({ initialDate }: { initialDate?: string | undefined }) 
   const filtered = data.appointments.filter(
     (a) =>
       (!isProfessional || Boolean(assignedProfessionalId && a.professionalId === assignedProfessionalId)) &&
-      Boolean(activeProfessionalId && a.professionalId === activeProfessionalId) &&
+      (showAllProfessionals || Boolean(activeProfessionalId && a.professionalId === activeProfessionalId)) &&
       (status === "all" ? a.status !== "cancelado" : a.status === status),
   );
   const reminderEnd = parseDay(today);
@@ -74,8 +79,8 @@ function SalonAgendaPage({ initialDate }: { initialDate?: string | undefined }) 
           </Button>
         }
       />
-      {!isProfessional && <div className="agenda-professional-picker">
-        <label htmlFor="agenda-professional">Agenda do funcionário</label>
+      {!isProfessional && isNativeApp && <div className="agenda-professional-picker agenda-professional-picker-mobile">
+        <label htmlFor="agenda-professional">Ver agenda de</label>
         <select id="agenda-professional" className="form-select" value={activeProfessionalId}
           disabled={!selectableProfessionals.length} onChange={(event) => setProfessionalId(event.target.value)}>
           {!selectableProfessionals.length && <option value="">Nenhum funcionário cadastrado</option>}
@@ -92,7 +97,8 @@ function SalonAgendaPage({ initialDate }: { initialDate?: string | undefined }) 
         </select>
       </div>
       <BookingCalendar day={day} onDayChange={setSelected} appointments={filtered}
-        professionalId={activeProfessionalId} />
+        professionalId={showAllProfessionals ? null : activeProfessionalId}
+        {...(showAllProfessionals ? { professionals: selectableProfessionals } : {})} />
       {!isProfessional && <AgendaSuggestions day={day} />}
       {!isProfessional && <MultiServicePlanner day={day} />}
       {!isProfessional && <details className="settings-section"><summary>Recorrências, recursos e espera</summary><AgendaRoutines day={day} /></details>}

@@ -4,7 +4,7 @@ import { CalendarDays, ChevronLeft, ChevronRight, Clock, Plus } from "lucide-rea
 import { Button } from "@/components/ui/button";
 import { useCharm } from "@/features/charm/store";
 import { appointmentCommission, appointmentServiceNames, dateLabel, localDay, minutes, money, parseDay, statusLabels } from "@/features/charm/logic";
-import type { Appointment } from "@/features/charm/types";
+import type { Appointment, Professional } from "@/features/charm/types";
 import "./booking-calendar.css";
 
 type View = "day" | "week" | "month";
@@ -13,6 +13,7 @@ type Props = {
   onDayChange: (day: string) => void;
   appointments: Appointment[];
   professionalId?: string | null;
+  professionals?: Professional[];
   showCommission?: boolean;
 };
 const SLOT_HEIGHT = 42;
@@ -56,7 +57,7 @@ function lanesFor(items: Appointment[]) {
   return result;
 }
 
-export function BookingCalendar({ day, onDayChange, appointments, professionalId, showCommission = false }: Props) {
+export function BookingCalendar({ day, onDayChange, appointments, professionalId, professionals, showCommission = false }: Props) {
   const { data, today, openEditor, saveAppointment, confirm } = useCharm();
   const [dragId, setDragId] = useState<string | null>(null);
   const [destination, setDestination] = useState("");
@@ -64,10 +65,19 @@ export function BookingCalendar({ day, onDayChange, appointments, professionalId
   const [allHours, setAllHours] = useState(false);
   const scroll = useRef<HTMLDivElement>(null);
   const dayItems = appointments.filter((item) => item.date === day).sort((a, b) => a.time.localeCompare(b.time));
+  const allProfessionals = professionals ?? [];
+  const multiProfessional = allProfessionals.length > 0;
   const firstHour = allHours ? 0 : Math.max(0, Math.min(8, ...dayItems.map((item) => Math.floor(minutes(item.time) / 60))));
   const lastHour = allHours ? 24 : Math.min(24, Math.max(20, ...dayItems.map((item) => Math.ceil((minutes(item.time) + item.duration) / 60))));
   const firstTime = dayItems[0]?.time;
-  const positions = lanesFor(dayItems);
+  const positions = new Map<string, { lane: number; count: number }>();
+  if (multiProfessional) {
+    for (const person of allProfessionals) {
+      for (const [id, lane] of lanesFor(dayItems.filter((item) => item.professionalId === person.id))) positions.set(id, lane);
+    }
+  } else {
+    for (const [id, lane] of lanesFor(dayItems)) positions.set(id, lane);
+  }
   const week = Array.from({ length: 7 }, (_, i) => shift(weekStart(day), i));
   const month = monthDates(day);
   useEffect(() => {
@@ -82,17 +92,17 @@ export function BookingCalendar({ day, onDayChange, appointments, professionalId
       onDayChange(localDay(date));
     } else onDayChange(shift(day, direction * (view === "week" ? 7 : 1)));
   };
-  const create = (date: string, time?: string) => {
-    if (professionalId) openEditor({ kind: "appointment", date, ...(time ? { time } : {}), professionalId });
+  const create = (date: string, time?: string, targetProfessionalId = professionalId) => {
+    if (targetProfessionalId) openEditor({ kind: "appointment", date, ...(time ? { time } : {}), professionalId: targetProfessionalId });
   };
   const clientName = (item: Appointment) => data.clients.find((client) => client.id === item.clientId)?.name ?? "Cliente";
   const details = (item: Appointment) => appointmentServiceNames(item, data.services);
   const open = (item: Appointment) => openEditor({ kind: "appointment", id: item.id });
-  const drop = async (time: string, id: string) => {
+  const drop = async (time: string, id: string, targetProfessionalId?: string) => {
     setDragId(null);
     const item = appointments.find((a) => a.id === id);
     if (!item || !["pendente","confirmado"].includes(item.status)) return;
-    const next = { ...item, date: day, time, professionalId: destination || item.professionalId };
+    const next = { ...item, date: day, time, professionalId: targetProfessionalId || destination || item.professionalId };
     const result = await saveAppointment(next);
     if (result?.kind === "error") toast.error(result.message);
     if (result?.kind === "conflict") confirm({
@@ -133,28 +143,45 @@ export function BookingCalendar({ day, onDayChange, appointments, professionalId
         <span><Clock size={15} /> Horários do dia</span>
         <button type="button" onClick={() => setAllHours(!allHours)}>{allHours ? "Horário compacto" : "Ver 24 horas"}</button>
       </div>
-      <label className="booking-date-picker">Ao arrastar, mover para
+      {!multiProfessional && <label className="booking-date-picker">Ao arrastar, mover para
         <select value={destination} onChange={(e) => setDestination(e.target.value)}>
           <option value="">Mesmo profissional</option>
           {data.professionals.filter((p) => p.active).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
         </select>
-      </label>
+      </label>}
       <div className="booking-day-scroll" ref={scroll}>
-        <div className="booking-day-grid" style={{ height: (lastHour - firstHour) * 2 * SLOT_HEIGHT }}>
+        {multiProfessional && <div className="booking-staff-header" style={{ gridTemplateColumns: `62px repeat(${allProfessionals.length}, 190px)` }}>
+          <span>Horário</span>
+          {allProfessionals.map((person) => <button key={person.id} type="button" onClick={() => create(day, undefined, person.id)}>
+            <strong>{person.name}</strong><small>Novo agendamento</small>
+          </button>)}
+        </div>}
+        <div className={`booking-day-grid ${multiProfessional ? "is-multi-professional" : ""}`}
+          style={{ height: (lastHour - firstHour) * 2 * SLOT_HEIGHT,
+            ...(multiProfessional ? { minWidth: 62 + allProfessionals.length * 190 } : {}) }}>
           {Array.from({ length: (lastHour - firstHour) * 2 }, (_, index) => {
             const total = firstHour * 60 + index * 30;
             const time = `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
-            return <div className="booking-slot-row" key={time} style={{ height: SLOT_HEIGHT }}
-              onDragOver={(e) => { if (dragId) e.preventDefault(); }}
-              onDrop={(e) => { e.preventDefault(); if (dragId) void drop(time, dragId); }}>
+            return <div className={`booking-slot-row ${multiProfessional ? "is-multi-professional" : ""}`} key={time}
+              style={{ height: SLOT_HEIGHT, ...(multiProfessional ? { gridTemplateColumns: `62px repeat(${allProfessionals.length}, 190px)` } : {}) }}
+              onDragOver={(e) => { if (dragId && !multiProfessional) e.preventDefault(); }}
+              onDrop={(e) => { e.preventDefault(); if (dragId && !multiProfessional) void drop(time, dragId); }}>
               <span>{time}</span>
-              <button type="button" disabled={!professionalId} aria-label={`Agendar às ${time}`}
-                onClick={() => create(day, time)}><Plus size={14} /> <span>Agendar</span></button>
+              {multiProfessional ? allProfessionals.map((person) => <button key={person.id} type="button"
+                aria-label={`Agendar às ${time} com ${person.name}`}
+                onClick={() => create(day, time, person.id)}
+                onDragOver={(e) => { if (dragId) e.preventDefault(); }}
+                onDrop={(e) => { e.preventDefault(); e.stopPropagation(); if (dragId) void drop(time, dragId, person.id); }}>
+                <Plus size={14} /><span>Agendar</span></button>) :
+                <button type="button" disabled={!professionalId} aria-label={`Agendar às ${time}`}
+                  onClick={() => create(day, time)}><Plus size={14} /> <span>Agendar</span></button>}
             </div>;
           })}
           <div className="booking-events-layer">
             {dayItems.map((item) => {
               const lane = positions.get(item.id) ?? { lane: 0, count: 1 };
+              const staffIndex = multiProfessional ? Math.max(0, allProfessionals.findIndex((person) => person.id === item.professionalId)) : 0;
+              const laneWidth = 100 / (multiProfessional ? allProfessionals.length : 1);
               const top = (minutes(item.time) - firstHour * 60) / 30 * SLOT_HEIGHT;
               const height = Math.min(item.duration / 30 * SLOT_HEIGHT, (lastHour - firstHour) * 2 * SLOT_HEIGHT - top);
               return <button key={item.id} type="button" className={`booking-event event-${item.status} ${item.visitStage && !["concluido", "cancelado", "faltou"].includes(item.status) ? "event-arrived" : ""}`}
@@ -162,11 +189,13 @@ export function BookingCalendar({ day, onDayChange, appointments, professionalId
                 onDragStart={(e) => { setDragId(item.id); e.dataTransfer.setData("text/plain",item.id); }}
                 onDragEnd={() => setDragId(null)}
                 onDragOver={(e) => { if (dragId) e.preventDefault(); }}
-                onDrop={(e) => { e.preventDefault(); if (dragId) void drop(item.time,dragId); }}
-                style={{ top, height: Math.max(30, height - 2), left: `${lane.lane / lane.count * 100}%`, width: `${100 / lane.count}%` }}
+                onDrop={(e) => { e.preventDefault(); if (dragId) void drop(item.time,dragId,multiProfessional ? item.professionalId : undefined); }}
+                style={{ top, height: Math.max(30, height - 2),
+                  left: `${staffIndex * laneWidth + lane.lane / lane.count * laneWidth}%`,
+                  width: `${laneWidth / lane.count}%` }}
                 onClick={() => open(item)} title={`${item.time} · ${clientName(item)} · ${details(item)}`}>
                 <strong>{item.time} · {clientName(item)}</strong>
-                {item.duration >= 30 && <span>{details(item)} · {item.visitStage && !["concluido", "cancelado", "faltou"].includes(item.status) ? "Cliente presente" : statusLabels[item.status]}</span>}
+                {item.duration >= 30 && <span>{multiProfessional ? `${data.professionals.find((person) => person.id === item.professionalId)?.name ?? "Equipe"} · ` : ""}{details(item)} · {item.visitStage && !["concluido", "cancelado", "faltou"].includes(item.status) ? "Cliente presente" : statusLabels[item.status]}</span>}
                 {showCommission && item.duration >= 60 && <small>{item.status === "concluido" ? "Comissão" : "Prevista"} · {money(appointmentCommission(item, data))}</small>}
               </button>;
             })}
@@ -184,7 +213,7 @@ export function BookingCalendar({ day, onDayChange, appointments, professionalId
           </button>
           {!items.length && <span className="booking-week-empty">Livre</span>}
           {items.map((item) => <button type="button" key={item.id} className={`booking-week-event event-${item.status} ${item.visitStage && !["concluido", "cancelado", "faltou"].includes(item.status) ? "event-arrived" : ""}`} onClick={() => open(item)}>
-            <strong>{item.time} · {clientName(item)}</strong><span>{details(item)}</span>
+            <strong>{item.time} · {clientName(item)}</strong><span>{multiProfessional ? `${data.professionals.find((person) => person.id === item.professionalId)?.name ?? "Equipe"} · ` : ""}{details(item)}</span>
           </button>)}
         </section>;
       })}
@@ -200,7 +229,7 @@ export function BookingCalendar({ day, onDayChange, appointments, professionalId
           <strong>{parseDay(date).getDate()}</strong>
           <span>{items.length ? `${items.length} ${items.length === 1 ? "horário" : "horários"}` : ""}</span>
           <div className="booking-month-preview">
-            {items.slice(0, 2).map((item) => <small key={item.id}>{item.time} · {clientName(item)}</small>)}
+            {items.slice(0, 2).map((item) => <small key={item.id}>{item.time} · {clientName(item)}{multiProfessional ? ` · ${data.professionals.find((person) => person.id === item.professionalId)?.name ?? "Equipe"}` : ""}</small>)}
             {items.length > 2 && <small>+ {items.length - 2}</small>}
           </div>
         </button>;
