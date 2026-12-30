@@ -19,6 +19,7 @@ import { AuthGate } from "@/components/charm/auth-gate";
 import { AppShell } from "@/components/charm/shell";
 import { Toaster } from "@/components/ui/sonner";
 import { Button } from "@/components/ui/button";
+import { registerCharmServiceWorker } from "@/native/web-push";
 
 function NotFoundComponent() {
   return (
@@ -138,9 +139,10 @@ function RootComponent() {
   const { queryClient } = Route.useRouteContext();
 
   useEffect(() => {
-    if (document.documentElement.dataset["nativeApp"] === "android") return;
+    const native = (window as Window & { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.() === true;
+    if (native || document.documentElement.dataset["nativeApp"] === "android") return;
     if (!import.meta.env.PROD || !("serviceWorker" in navigator)) return;
-    void navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {
+    void registerCharmServiceWorker().catch(() => {
       // Sem o service worker o app continua funcionando normalmente.
     });
   }, []);
