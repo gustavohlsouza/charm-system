@@ -14,7 +14,7 @@ const defaults: Record<string, Record<string, boolean>> = {
   professional: { agenda: true, services: true },
 };
 const titles = new Set([
-  "Novo agendamento", "Comanda atualizada", "Comanda finalizada", "Agendamento cancelado",
+  "Novo agendamento", "Comanda atualizada", "Comanda finalizada", "Pagamento concluído", "Agendamento cancelado",
   "Agendamento alterado", "Agendamento removido", "Cliente adicionado", "Cliente removido", "Cliente atualizado",
   "Profissional adicionado", "Profissional removido", "Profissional atualizado",
   "Serviço adicionado", "Serviço removido", "Serviço atualizado",
@@ -28,7 +28,7 @@ const titles = new Set([
   "Bônus profissional adicionado", "Bônus profissional removido", "Bônus profissional atualizado",
   "Lista de espera adicionada", "Lista de espera removida", "Lista de espera atualizada",
 ]);
-type Event = { id: string; title: string; permission: string; professionalId?: string; appointmentId?: string };
+type Event = { id: string; title: string; body?: string; permission: string; professionalId?: string; appointmentId?: string };
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -52,7 +52,9 @@ Deno.serve(async (req) => {
       return reply({ error: "Salão indisponível." }, 403);
     const valid = events.filter((e: Event) => e && typeof e.id === "string" &&
       typeof e.title === "string" && titles.has(e.title) &&
-      ["agenda", "clients", "team", "services", "inventory", "finance", "commissions"].includes(e.permission)).slice(0, 40) as Event[];
+      (e.body === undefined || typeof e.body === "string") &&
+      ["agenda", "clients", "team", "services", "inventory", "finance", "commissions"].includes(e.permission))
+      .slice(0, 40).map((e: Event) => ({ ...e, body: e.body?.slice(0, 240) })) as Event[];
     if (!valid.length) return reply({ sent: 0 });
     const serviceAccount = Deno.env.get("FIREBASE_SERVICE_ACCOUNT_JSON");
     // Push is optional: without Firebase credentials the save still succeeds and no notice is sent.
@@ -85,7 +87,7 @@ Deno.serve(async (req) => {
             const response = await fetch(`https://fcm.googleapis.com/v1/projects/${credentials.project_id}/messages:send`, {
               method: "POST", headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
               body: JSON.stringify({ message: {
-                token, notification: { title: event.title, body: "Abra o Charm para consultar os detalhes." },
+                token, notification: { title: event.title, body: event.body || "Abra o Charm para consultar os detalhes." },
                 data: { eventId: event.id, appointmentId: typeof event.appointmentId === "string" ? event.appointmentId : "" },
                 android: { notification: { channel_id: "charm-activity-v2", sound: "charm_notice" } },
               } }),
