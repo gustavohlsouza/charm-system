@@ -3895,6 +3895,9 @@ button {
   color: var(--foreground);
 }
 .agenda-professional-picker select { width: 100%; min-height: 42px; }
+.agenda-professional-picker-mobile { max-width: 420px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--card); box-shadow: 0 4px 14px rgb(30 24 71 / 5%); }
+.agenda-professional-picker-mobile label { display: block; margin-bottom: 5px; color: var(--muted-foreground); font-size: 12px; font-weight: 600; }
+.agenda-professional-picker-mobile select { min-height: 46px; font-weight: 650; }
 
 /* Calm motion and clearer activity feedback across desktop and mobile. */
 .page-content { animation: charm-page-enter .32s cubic-bezier(.2,.72,.25,1) both; }

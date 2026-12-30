@@ -26,6 +26,14 @@
   max-height: min(68dvh, 720px); overflow: auto; overscroll-behavior: contain;
   border: 1px solid var(--border); background: var(--card);
 }
+.booking-staff-header { position: sticky; top: 0; z-index: 3; display: grid; width: max-content; min-width: 100%;
+  border-bottom: 1px solid var(--border); background: var(--muted); }
+.booking-staff-header > span, .booking-staff-header > button { min-width: 0; display: grid; align-content: center; gap: 2px;
+  padding: 8px 10px; border-right: 1px solid var(--border); text-align: left; }
+.booking-staff-header > span { position: sticky; left: 0; z-index: 1; color: var(--muted-foreground); font-size: 11px; }
+.booking-staff-header > button { background: var(--card); }
+.booking-staff-header > button strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.booking-staff-header > button small { color: var(--primary); font-size: 10px; }
 .booking-day-grid { position: relative; min-width: 0; }
 .booking-slot-row { display: flex; border-bottom: 1px solid var(--border); }
 .booking-slot-row > span {
@@ -37,6 +45,12 @@
   padding: 0 9px; color: var(--muted-foreground); font-size: 11px; text-align: left;
 }
 .booking-slot-row > button:disabled { opacity: .35; }
+.booking-day-grid.is-multi-professional .booking-slot-row { display: grid; grid-template-columns: 62px repeat(var(--staff-count), 190px); }
+.booking-day-grid.is-multi-professional .booking-slot-row > span { position: sticky; left: 0; z-index: 1; background: var(--card); }
+.booking-day-grid.is-multi-professional .booking-slot-row > button { justify-content: center; border-right: 1px solid var(--border); }
+.booking-day-grid.is-multi-professional .booking-slot-row > button span { opacity: 0; transition: opacity .15s ease; }
+.booking-day-grid.is-multi-professional .booking-slot-row > button:hover span,
+.booking-day-grid.is-multi-professional .booking-slot-row > button:focus-visible span { opacity: 1; }
 .booking-events-layer { position: absolute; inset: 0 0 0 62px; pointer-events: none; }
 .booking-event, .booking-week-event {
   background: color-mix(in srgb, var(--primary) 13%, var(--card)); border-left: 3px solid var(--primary);
