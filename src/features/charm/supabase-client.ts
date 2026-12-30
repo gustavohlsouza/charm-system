@@ -166,6 +166,13 @@ export const charmAuth = {
   async signOut(token: string) {
     await request("/auth/v1/logout", { method: "POST", body: JSON.stringify({}) }, token);
   },
+  async updateMetadata(token: string, metadata: Record<string, unknown>) {
+    return request<SupabaseUser>(
+      "/auth/v1/user",
+      { method: "PUT", body: JSON.stringify({ data: metadata }) },
+      token,
+    );
+  },
   async resetPassword(email: string) {
     const redirectTo = `${window.location.origin}/login`;
     await request(`/auth/v1/recover?redirect_to=${encodeURIComponent(redirectTo)}`, {
