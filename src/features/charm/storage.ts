@@ -72,6 +72,7 @@ const schema = z.object({
       color,
       commission: z.number().min(0).max(100),
       commissionByService: z.record(z.string(), z.number().min(0).max(100)).optional(),
+      serviceIds: z.array(z.string()).optional(),
       priceByService: z.record(z.string(), z.number().nonnegative()).optional(),
       availability: z
         .object({

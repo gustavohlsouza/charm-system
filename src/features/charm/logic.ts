@@ -675,3 +675,8 @@ export const normalized = (value: string) =>
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase();
+
+/** Unconfigured existing profiles retain the full catalog until explicitly configured. */
+export function offersService(professional: Professional | undefined, serviceId: string) {
+  return !professional || professional.serviceIds === undefined || professional.serviceIds.includes(serviceId);
+}

@@ -173,6 +173,13 @@ export const charmAuth = {
       body: JSON.stringify({ email: email.trim() }),
     });
   },
+  async updateMetadata(token: string, metadata: Record<string, unknown>) {
+    return request<SupabaseUser>(
+      "/auth/v1/user",
+      { method: "PUT", body: JSON.stringify({ data: metadata }) },
+      token,
+    );
+  },
   async updatePassword(token: string, password: string) {
     return request<SupabaseUser>(
       "/auth/v1/user",
@@ -182,11 +189,6 @@ export const charmAuth = {
       },
       token,
     );
-  },
-  async updateMetadata(token: string, data: Record<string, unknown>) {
-    return request<SupabaseUser>("/auth/v1/user", {
-      method: "PUT", body: JSON.stringify({ data }),
-    }, token);
   },
   async sendPushEvents(token: string, salonId: string, events: unknown[]) {
     return request("/functions/v1/charm-notify", {

@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useCharm } from "@/features/charm/store";
 import { useAuth } from "@/features/charm/auth-context";
-import { appointmentServiceIds, appointmentServiceNames, dateLabel, money, statusLabels } from "@/features/charm/logic";
+import { appointmentServiceIds, appointmentServiceNames, dateLabel, money, statusLabels, offersService } from "@/features/charm/logic";
 import { servicePrice } from "@/features/charm/workflows";
 import type { Appointment, Client, EditorState } from "@/features/charm/types";
 import "./booking-flow.css";
@@ -50,6 +50,7 @@ export function BookingForm({ editor }: { editor: EditorState }) {
     if (!update((d) => ({ ...d, clients: [...d.clients, client] }), "Cliente cadastrada.")) return;
     selectExisting(client);
   };
+  const selectedProfessional = data.professionals.find((p) => p.id === professionalId);
   const prices = services.map((id, i) => original && professionalId === original.professionalId &&
     appointmentServiceIds(original)[i] === id
       ? original.servicePrices?.[i] ?? servicePrice(data, professionalId, id)
@@ -59,6 +60,10 @@ export function BookingForm({ editor }: { editor: EditorState }) {
     if (busy) return;
     if (!clientId || !professionalId || !date || !time || !services.length || services.some((id) => !id)) {
       setError("Selecione cliente, profissional, data, horário e serviço."); return;
+    }
+    if (services.some((id) => !offersService(selectedProfessional, id) &&
+      !(original && original.professionalId === professionalId && appointmentServiceIds(original).includes(id)))) {
+      setError("Escolha serviços habilitados para esta profissional."); return;
     }
     const unchanged = original && JSON.stringify(appointmentServiceIds(original)) === JSON.stringify(services) &&
       original.professionalId === professionalId;
@@ -119,7 +124,14 @@ export function BookingForm({ editor }: { editor: EditorState }) {
             return service ? [service.name] : [];
           })} />}
       <label className="grid gap-1.5 text-sm font-medium">Profissional
-        <select className="form-select" value={professionalId} disabled={Boolean(ownId)} onChange={(e) => setProfessionalId(e.target.value)}>
+        <select className="form-select" value={professionalId} disabled={Boolean(ownId)} onChange={(e) => {
+          const id = e.target.value;
+          const person = data.professionals.find((p) => p.id === id);
+          setProfessionalId(id);
+          if (!original || id !== original.professionalId)
+            setServices((prev) => prev.map((service) => offersService(person, service) ? service : ""));
+          setError("");
+        }}>
           <option value="">Selecione</option>
           {data.professionals.filter((p) => p.active || p.id === professionalId).filter((p) => !ownId || p.id === ownId)
             .map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
@@ -135,7 +147,7 @@ export function BookingForm({ editor }: { editor: EditorState }) {
           <select aria-label={`Serviço ${i + 1}`} className="form-select min-w-0 flex-1" value={id}
             onChange={(e) => setServices((all) => all.map((s, j) => i === j ? e.target.value : s))}>
             <option value="">Selecione um serviço</option>
-            {data.services.filter((s) => s.active || s.id === id).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+            {data.services.filter((s) => (s.active && offersService(selectedProfessional, s.id)) || s.id === id).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
           </select>
           {services.length > 1 && <Button type="button" size="icon" variant="ghost" aria-label="Remover serviço"
             onClick={() => setServices((all) => all.filter((_, j) => i !== j))}><X /></Button>}

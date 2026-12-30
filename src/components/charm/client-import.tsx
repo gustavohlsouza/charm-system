@@ -79,8 +79,8 @@ function parseLegacyClientList(source: string): ImportPreview {
     const phones = values.flatMap((value) => {
       const match = value.match(/^\s*(cel(?:ular)?|tel(?:efone)?)\s*:\s*(.*?)\s*$/i);
       if (!match) return [];
-      const candidate = match[2].replace(/\s*whatsapp.*$/i, "").trim();
-      return [{ kind: match[1].toLowerCase().startsWith("cel") ? "cel" : "tel", value: candidate }];
+      const candidate = (match[2] ?? "").replace(/\s*whatsapp.*$/i, "").trim();
+      return [{ kind: (match[1] ?? "").toLowerCase().startsWith("cel") ? "cel" : "tel", value: candidate }];
     });
     const phone =
       phones.find((item) => item.kind === "cel" && phoneDigits(item.value).length >= 10)?.value ??
@@ -93,15 +93,15 @@ function parseLegacyClientList(source: string): ImportPreview {
     for (const value of values) {
       const emailMatch = value.match(/^e-?mail\s*:\s*(.+)$/i);
       if (emailMatch) {
-        const candidate = emailMatch[1].trim();
+        const candidate = (emailMatch[1] ?? "").trim();
         if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(candidate)) email = candidate;
         continue;
       }
       const birthdayMatch = value.match(/\b(\d{1,2})\s+de\s+([\p{L}]+)\s+de\s+(\d{4})\b/iu);
       if (birthdayMatch) {
-        const monthIndex = months.indexOf(normalized(birthdayMatch[2]));
+        const monthIndex = months.indexOf(normalized(birthdayMatch[2] ?? ""));
         if (monthIndex >= 0) {
-          birthday = `${birthdayMatch[3]}-${String(monthIndex + 1).padStart(2, "0")}-${birthdayMatch[1].padStart(2, "0")}`;
+          birthday = `${birthdayMatch[3]}-${String(monthIndex + 1).padStart(2, "0")}-${(birthdayMatch[1] ?? "").padStart(2, "0")}`;
           continue;
         }
       }
@@ -165,11 +165,11 @@ function normalizeBirthday(value: string) {
   const iso = input.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
   if (iso) return `${iso[1]}-${String(Number(iso[2])).padStart(2, "0")}-${String(Number(iso[3])).padStart(2, "0")}`;
   const numeric = input.match(/^(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4})$/);
-  if (numeric) return `${numeric[3]}-${numeric[2].padStart(2, "0")}-${numeric[1].padStart(2, "0")}`;
+  if (numeric) return `${numeric[3]}-${(numeric[2] ?? "").padStart(2, "0")}-${(numeric[1] ?? "").padStart(2, "0")}`;
   const longDate = input.match(/\b(\d{1,2})\s+de\s+([\p{L}]+)\s+de\s+(\d{4})\b/iu);
   if (longDate) {
-    const monthIndex = months.indexOf(normalized(longDate[2]));
-    if (monthIndex >= 0) return `${longDate[3]}-${String(monthIndex + 1).padStart(2, "0")}-${longDate[1].padStart(2, "0")}`;
+    const monthIndex = months.indexOf(normalized(longDate[2] ?? ""));
+    if (monthIndex >= 0) return `${longDate[3]}-${String(monthIndex + 1).padStart(2, "0")}-${(longDate[1] ?? "").padStart(2, "0")}`;
   }
   const serial = Number(input);
   if (Number.isFinite(serial) && serial >= 1 && serial <= 100000) {
@@ -294,7 +294,7 @@ function parseXml(value: string) {
     throw new Error("O arquivo XLSX contém dados inválidos.");
   return document;
 }
-function descendants(element: Element, name: string) {
+function descendants(element: Element | Document, name: string) {
   return Array.from(element.getElementsByTagNameNS("*", name));
 }
 function resolvePackagePath(base: string, target: string) {

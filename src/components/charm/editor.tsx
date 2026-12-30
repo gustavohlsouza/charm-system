@@ -1,5 +1,4 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { useNavigate } from "@tanstack/react-router";
 import {
   Save,
   Check,
@@ -223,7 +222,7 @@ function CompletedAppointmentView({ appointment }: { appointment: Appointment })
   );
 }
 
-function ClientProfileNotice({ client, onEdit }: { client: Client | undefined; onEdit: () => void }) {
+function ClientProfileNotice({ client, onEdit }: { client?: Client | undefined; onEdit: () => void }) {
   if (!client) return null;
   const missing: string[] = [];
   if (client.name.trim().split(/\s+/).filter(Boolean).length < 2) missing.push("sobrenome");
@@ -439,10 +438,12 @@ function GroupCommandForm({ appointments, initialPayment = false }: { appointmen
             : "Atendimentos já finalizados ficam bloqueados para edição. Os demais ainda podem ser ajustados."}
         </div>
       )}
-      {client && <ClientCommandSummary client={client} appointments={appointments} />}
+      {client && (
+        <ClientCommandSummary client={client} appointments={appointments} />
+      )}
       {client && (
         <ClientProfileNotice
-          client={client}
+          {...(client ? { client } : {})}
           onEdit={() => openEditor({ kind: "client", id: client.id })}
         />
       )}
@@ -630,7 +631,6 @@ function GroupCommandForm({ appointments, initialPayment = false }: { appointmen
 function EditorForm({ editor }: { editor: EditorState }) {
   const { currentMembership } = useAuth();
   const { waitForSync } = useCharm();
-  const navigate = useNavigate();
   const { data, today, update, closeEditor, saveAppointment, changeStatus, confirm, openEditor, can } = useCharm();
   const appointment = data.appointments.find((a) => a.id === editor.id);
   const client = data.clients.find((c) => c.id === editor.id);
@@ -639,19 +639,11 @@ function EditorForm({ editor }: { editor: EditorState }) {
   const transaction = data.transactions.find((t) => t.id === editor.id);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
-  const persistAppointment = async (next: Appointment, force: boolean) => {
-    setSaving(true);
-    try {
-      return await saveAppointment(next, force);
-    } catch {
-      return { kind: "error" as const, message: "Não foi possível confirmar o agendamento. Tente novamente." };
-    } finally {
-      setSaving(false);
-    }
-  };
   const [defaultCommission, setDefaultCommission] = useState(professional?.commission ?? 30);
   const [priceOverrides, setPriceOverrides] = useState<Record<string,string>>(() =>
     Object.fromEntries(Object.entries(professional?.priceByService ?? {}).map(([id, value]) => [id,String(value)])));
+  const [offeredServices, setOfferedServices] = useState<string[]>(() => professional?.serviceIds ?? (professional ? data.services.filter((s) => s.active).map((s) => s.id) : []));
+  const [offeredSearch, setOfferedSearch] = useState("");
   const [commissionSearch, setCommissionSearch] = useState("");
   const [commissionCategory, setCommissionCategory] = useState<ServiceCategory | "all">("all");
   const [commissionOverrides, setCommissionOverrides] = useState<Record<string, string>>(() =>
@@ -665,7 +657,7 @@ function EditorForm({ editor }: { editor: EditorState }) {
   const commissionServices = data.services.filter((item) => {
     const searchable = normalizeCommissionSearch(item.name);
     const query = normalizeCommissionSearch(commissionSearch.trim());
-    const enabled = item.active || Boolean(professional?.commissionByService && item.id in professional.commissionByService);
+    const enabled = offeredServices.includes(item.id) && item.active;
     return enabled && (commissionCategory === "all" || item.category === commissionCategory) && (!query || searchable.includes(query));
   });
   const visibleCommissionCategories =
@@ -701,22 +693,13 @@ function EditorForm({ editor }: { editor: EditorState }) {
   );
   const initialClientId = appointment?.clientId ?? editor.clientId ?? "";
   const [selectedProfessionalId, setSelectedProfessionalId] = useState(
-    appointment?.professionalId ?? editor.professionalId ??
-      (currentMembership?.role === "professional"
-        ? currentMembership.professional_id ?? ""
-        : data.professionals.find((item) => item.active)?.id ?? ""),
+    appointment?.professionalId ?? editor.professionalId ?? "",
   );
   const [selectedClientId, setSelectedClientId] = useState(initialClientId);
   const selectedAppointmentClient = data.clients.find((item) => item.id === selectedClientId);
   const [clientName, setClientName] = useState(
     data.clients.find((item) => item.id === initialClientId)?.name ?? "",
   );
-  const clientMatches = clientName.trim() && !selectedClientId
-    ? data.clients.filter((item) =>
-        normalizeCommissionSearch(item.name).includes(normalizeCommissionSearch(clientName.trim())) ||
-        item.phone.replace(/\D/g, "").includes(clientName.replace(/\D/g, "") || "\u0000"),
-      ).slice(0, 8)
-    : [];
   const [inlineClientFormOpen, setInlineClientFormOpen] = useState(false);
   const [inlineClientName, setInlineClientName] = useState("");
   const [inlineClientPhone, setInlineClientPhone] = useState("");
@@ -915,8 +898,8 @@ function EditorForm({ editor }: { editor: EditorState }) {
               : "O atendimento ficará cancelado e será preservado no histórico.",
           action: "Salvar e cancelar agendamento",
           destructive: true,
-          onConfirm: async () => {
-            const result = await persistAppointment(next, forceOverlap);
+          onConfirm: () => {
+            const result = saveAppointment(next, forceOverlap);
             if (result?.kind === "conflict") {
               setPendingCommandIntent(forceOverlap ? (pendingCommandIntent ?? "save") : "save");
               setConflict(result);
@@ -926,7 +909,7 @@ function EditorForm({ editor }: { editor: EditorState }) {
         });
         return;
       }
-      const result = await persistAppointment(
+      const result = saveAppointment(
         status === "concluido" && originalStatus !== "concluido"
           ? { ...next, status: originalStatus ?? "confirmado" }
           : next,
@@ -982,10 +965,6 @@ function EditorForm({ editor }: { editor: EditorState }) {
         return;
       }
       closeEditor();
-      if (!appointment || appointment.date !== next.date) {
-        window.dispatchEvent(new CustomEvent("charm:appointment-saved", { detail: next.date }));
-        void navigate({ to: "/agenda", search: { date: next.date } });
-      }
       if (status === "concluido" && originalStatus !== "concluido")
         setTimeout(() => changeStatus(id, "concluido"), 0);
       return;
@@ -1073,6 +1052,7 @@ function EditorForm({ editor }: { editor: EditorState }) {
         specialty: text("specialty"),
         color,
         commission: number("commission"),
+        serviceIds: offeredServices,
         commissionByService: Object.fromEntries(
           data.services.map((item) => [
             item.id,
@@ -1197,6 +1177,11 @@ function EditorForm({ editor }: { editor: EditorState }) {
         {editor.kind === "appointment" && (
           <>
             <input type="hidden" name="clientId" value={selectedClientId} />
+            <datalist id="charm-client-options">
+              {data.clients.map((item) => (
+                <option key={item.id} value={item.name} />
+              ))}
+            </datalist>
           </>
         )}
         {editor.kind === "appointment" && (
@@ -1221,38 +1206,40 @@ function EditorForm({ editor }: { editor: EditorState }) {
                   <Input
                     name="clientName"
                     autoComplete="off"
+                    list="charm-client-options"
                     placeholder="Digite para buscar uma cliente cadastrada"
                     value={clientName}
                     onChange={(event) => {
                       const value = event.target.value;
+                      const normalized = value
+                        .trim()
+                        .normalize("NFD")
+                        .replace(/[\u0300-\u036f]/g, "")
+                        .toLocaleLowerCase("pt-BR");
+                      const match = data.clients.find(
+                        (item) =>
+                          item.name
+                            .normalize("NFD")
+                            .replace(/[\u0300-\u036f]/g, "")
+                            .toLocaleLowerCase("pt-BR") === normalized,
+                      );
                       setClientName(value);
-                      setSelectedClientId("");
-                      if (inlineClientFormOpen) {
+                      setSelectedClientId(match?.id ?? "");
+                      if (match) {
+                        setInlineClientFormOpen(false);
+                        setInlineClientError("");
+                      } else if (inlineClientFormOpen) {
                         setInlineClientName(value);
                       }
                     }}
                   />
                 </Field>
-                {clientMatches.length > 0 && !inlineClientFormOpen && (
-                  <div className="grid max-h-52 gap-1 overflow-y-auto rounded-lg border border-border bg-card p-1" aria-label="Clientes encontrados">
-                    {clientMatches.map((item) => (
-                      <button key={item.id} type="button" className="flex min-h-12 flex-wrap items-center justify-between gap-2 rounded-md px-3 text-left text-sm hover:bg-muted" onClick={() => {
-                        setSelectedClientId(item.id);
-                        setClientName(item.name);
-                        setInlineClientFormOpen(false);
-                        setInlineClientError("");
-                      }}>
-                        <strong>{item.name}</strong><span className="text-xs text-muted-foreground">{item.phone || "Sem telefone"}</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
                 {!selectedClientId && clientName.trim() && (
                   <div className="field full">
                     {!inlineClientFormOpen ? (
                       <div className="flex flex-col gap-3 rounded-lg border border-primary/20 bg-primary/[0.04] p-4 sm:flex-row sm:items-center sm:justify-between">
                         <div>
-                          <p className="text-sm font-medium">{clientMatches.length ? "Selecione uma cliente acima" : "Cliente ainda não cadastrada"}</p>
+                          <p className="text-sm font-medium">Cliente ainda não cadastrada</p>
                           <p className="mt-1 text-xs text-muted-foreground">
                             Cadastre aqui e continue com este agendamento.
                           </p>
@@ -1998,6 +1985,25 @@ function EditorForm({ editor }: { editor: EditorState }) {
                   onChange={(event) => setDefaultCommission(Number(event.target.value) || 0)}
                 />
               </Field>
+              <Field label="Serviços que realiza" full>
+                <div className="space-y-3 rounded-xl border border-border p-4">
+                  <p className="text-sm text-muted-foreground">Selecione os serviços que esta profissional pode realizar. A seleção define o catálogo dela e os serviços disponíveis para novos agendamentos.</p>
+                  <Input placeholder="Buscar serviço..." aria-label="Buscar serviços da profissional" value={offeredSearch} onChange={(e) => setOfferedSearch(e.target.value)} />
+                  <p className="text-sm font-medium">{offeredServices.length} serviços selecionados</p>
+                  <div className="max-h-72 space-y-3 overflow-y-auto">
+                    {categories.map((category) => {
+                      const items = data.services.filter((s) => s.active && s.category === category && normalizeCommissionSearch(s.name).includes(normalizeCommissionSearch(offeredSearch.trim())));
+                      if (!items.length) return null;
+                      const all = items.every((s) => offeredServices.includes(s.id));
+                      return <details key={category} className="rounded-lg border border-border p-3">
+                        <summary className="cursor-pointer text-sm font-semibold">{commissionCategoryLabels[category]} · {items.filter((s) => offeredServices.includes(s.id)).length}/{items.length}</summary>
+                        <button type="button" className="my-2 text-xs text-primary underline" onClick={() => setOfferedServices((prev) => all ? prev.filter((id) => !items.some((s) => s.id === id)) : [...new Set([...prev, ...items.map((s) => s.id)])])}>{all ? "Desmarcar categoria" : "Selecionar categoria"}</button>
+                        {items.map((s) => <label key={s.id} className="flex items-center gap-2 py-1.5 text-sm"><input type="checkbox" checked={offeredServices.includes(s.id)} onChange={(e) => setOfferedServices((prev) => e.target.checked ? [...new Set([...prev, s.id])] : prev.filter((id) => id !== s.id))} />{s.name}</label>)}
+                      </details>;
+                    })}
+                  </div>
+                </div>
+              </Field>
               <Field label="Comissão por serviço" full>
                 <div className="space-y-3 rounded-xl border border-border bg-muted/20 p-4">
                   <p className="text-xs leading-relaxed text-muted-foreground">
@@ -2523,16 +2529,16 @@ function EditorForm({ editor }: { editor: EditorState }) {
           </Button>
           {editor.kind === "appointment" ? (
             <>
-                <Button type="submit" disabled={saving} name="command-intent" value="continue" variant="outline">
-                  <Save /> {saving ? "Salvando…" : "Salvar e continuar"}
+              <Button type="submit" disabled={saving} name="command-intent" value="continue" variant="outline">
+                <Save /> {saving ? "Salvando…" : "Salvar e continuar"}
               </Button>
-                <Button type="submit" disabled={saving} name="command-intent" value="receipt" variant="outline">
+              <Button type="submit" name="command-intent" value="receipt" variant="outline">
                 <Printer /> Recibo
               </Button>
               {commandTab !== "payment" && canCharge && <Button type="button" onClick={() => setCommandTab("payment")}>
                 <CreditCard /> Cobrar comanda
               </Button>}
-              {commandTab === "payment" && canCharge && <Button type="submit" disabled={saving} name="command-intent" value="finalize">
+              {commandTab === "payment" && canCharge && <Button type="submit" name="command-intent" value="finalize">
                 Finalizar comanda
               </Button>}
             </>

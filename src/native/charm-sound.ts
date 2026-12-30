@@ -23,7 +23,7 @@ export async function playCharmSound(alert = false, level = volume): Promise<boo
     if (context.state === "suspended") await context.resume();
     if (context.state !== "running" || level <= 0) return false;
     const audio = context;
-    compressor ??= audio.createDynamicsCompressor();
+    const output = (compressor ??= audio.createDynamicsCompressor());
     compressor.threshold.value = -14;
     compressor.knee.value = 18;
     compressor.ratio.value = 5;
@@ -42,7 +42,7 @@ export async function playCharmSound(alert = false, level = volume): Promise<boo
       gain.gain.setValueAtTime(0.0001, start);
       gain.gain.exponentialRampToValueAtTime(Math.max(0.0001, peak), start + 0.018);
       gain.gain.exponentialRampToValueAtTime(0.0001, start + (alert ? 0.21 : 0.13));
-      oscillator.connect(gain).connect(compressor);
+      oscillator.connect(gain).connect(output);
       oscillator.start(start);
       oscillator.stop(start + (alert ? 0.23 : 0.15));
       oscillator.onended = () => { oscillator.disconnect(); gain.disconnect(); };
