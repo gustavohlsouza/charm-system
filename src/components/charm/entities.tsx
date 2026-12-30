@@ -22,7 +22,7 @@ import {
 import { useCharm } from "@/features/charm/store";
 import { useAuth } from "@/features/charm/auth-context";
 import { ClientImportControl } from "./client-import";
-import { money, dateLabel, normalized, appointmentServiceNames, professionalCommissionRate } from "@/features/charm/logic";
+import { money, dateLabel, normalized, appointmentServiceNames, professionalCommissionRate, offersService } from "@/features/charm/logic";
 import {
   PageHeading,
   Panel,
@@ -487,6 +487,7 @@ export function ServicesPage() {
   const [active, setActive] = useState("all");
   const services = data.services.filter(
     (s) =>
+      (!isProfessional || Boolean(currentProfessional && offersService(currentProfessional, s.id) && s.active)) &&
       normalized(s.name).includes(normalized(query)) &&
       (category === "all" || category === s.category) &&
       (active === "all" || s.active === (active === "active")),

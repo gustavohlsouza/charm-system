@@ -642,6 +642,8 @@ function EditorForm({ editor }: { editor: EditorState }) {
   const [defaultCommission, setDefaultCommission] = useState(professional?.commission ?? 30);
   const [priceOverrides, setPriceOverrides] = useState<Record<string,string>>(() =>
     Object.fromEntries(Object.entries(professional?.priceByService ?? {}).map(([id, value]) => [id,String(value)])));
+  const [offeredServices, setOfferedServices] = useState<string[]>(() => professional?.serviceIds ?? (professional ? data.services.filter((s) => s.active).map((s) => s.id) : []));
+  const [offeredSearch, setOfferedSearch] = useState("");
   const [commissionSearch, setCommissionSearch] = useState("");
   const [commissionCategory, setCommissionCategory] = useState<ServiceCategory | "all">("all");
   const [commissionOverrides, setCommissionOverrides] = useState<Record<string, string>>(() =>
@@ -655,7 +657,7 @@ function EditorForm({ editor }: { editor: EditorState }) {
   const commissionServices = data.services.filter((item) => {
     const searchable = normalizeCommissionSearch(item.name);
     const query = normalizeCommissionSearch(commissionSearch.trim());
-    const enabled = item.active || Boolean(professional?.commissionByService && item.id in professional.commissionByService);
+    const enabled = offeredServices.includes(item.id) && item.active;
     return enabled && (commissionCategory === "all" || item.category === commissionCategory) && (!query || searchable.includes(query));
   });
   const visibleCommissionCategories =
@@ -1050,6 +1052,7 @@ function EditorForm({ editor }: { editor: EditorState }) {
         specialty: text("specialty"),
         color,
         commission: number("commission"),
+        serviceIds: offeredServices,
         commissionByService: Object.fromEntries(
           data.services.map((item) => [
             item.id,
@@ -1981,6 +1984,25 @@ function EditorForm({ editor }: { editor: EditorState }) {
                   defaultValue={professional?.commission ?? 30}
                   onChange={(event) => setDefaultCommission(Number(event.target.value) || 0)}
                 />
+              </Field>
+              <Field label="Serviços que realiza" full>
+                <div className="space-y-3 rounded-xl border border-border p-4">
+                  <p className="text-sm text-muted-foreground">Selecione os serviços que esta profissional pode realizar. A seleção define o catálogo dela e os serviços disponíveis para novos agendamentos.</p>
+                  <Input placeholder="Buscar serviço..." aria-label="Buscar serviços da profissional" value={offeredSearch} onChange={(e) => setOfferedSearch(e.target.value)} />
+                  <p className="text-sm font-medium">{offeredServices.length} serviços selecionados</p>
+                  <div className="max-h-72 space-y-3 overflow-y-auto">
+                    {categories.map((category) => {
+                      const items = data.services.filter((s) => s.active && s.category === category && normalizeCommissionSearch(s.name).includes(normalizeCommissionSearch(offeredSearch.trim())));
+                      if (!items.length) return null;
+                      const all = items.every((s) => offeredServices.includes(s.id));
+                      return <details key={category} className="rounded-lg border border-border p-3">
+                        <summary className="cursor-pointer text-sm font-semibold">{commissionCategoryLabels[category]} · {items.filter((s) => offeredServices.includes(s.id)).length}/{items.length}</summary>
+                        <button type="button" className="my-2 text-xs text-primary underline" onClick={() => setOfferedServices((prev) => all ? prev.filter((id) => !items.some((s) => s.id === id)) : [...new Set([...prev, ...items.map((s) => s.id)])])}>{all ? "Desmarcar categoria" : "Selecionar categoria"}</button>
+                        {items.map((s) => <label key={s.id} className="flex items-center gap-2 py-1.5 text-sm"><input type="checkbox" checked={offeredServices.includes(s.id)} onChange={(e) => setOfferedServices((prev) => e.target.checked ? [...new Set([...prev, s.id])] : prev.filter((id) => id !== s.id))} />{s.name}</label>)}
+                      </details>;
+                    })}
+                  </div>
+                </div>
               </Field>
               <Field label="Comissão por serviço" full>
                 <div className="space-y-3 rounded-xl border border-border bg-muted/20 p-4">

@@ -23,6 +23,7 @@ export interface Professional {
   color: Color;
   commission: number;
   commissionByService?: Record<string, number>;
+  serviceIds?: string[];
   priceByService?: Record<string, number>;
   availability?: {
     days: number[];

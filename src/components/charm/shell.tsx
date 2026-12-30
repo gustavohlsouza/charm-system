@@ -15,6 +15,7 @@ import {
   Menu,
   X,
   ChevronRight,
+  ChevronDown,
   Flower2,
   CircleHelp,
   ArrowUpRight,
@@ -61,6 +62,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [help, setHelp] = useState(false);
+  const [expandedGroup, setExpandedGroup] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchFocused, setSearchFocused] = useState(false);
   const searchInput = useRef<HTMLInputElement>(null);
@@ -198,6 +200,44 @@ export function AppShell({ children }: { children: ReactNode }) {
           </Button>
         </div>
         <nav>
+          {currentMembership?.role === "manager" ? <>
+            {visibleNav.filter((item) => ["/", "/agenda", "/clientes", "/equipe"].includes(item.to)).map((item) => (
+              <Link key={item.to} to={item.to} className={`nav-link ${pathname === item.to ? "active" : ""}`}
+                aria-current={pathname === item.to ? "page" : undefined} title={item.label}
+                onClick={() => setMobileOpen(false)}>
+                <item.icon />{(!collapsed || mobileOpen) && <span>{item.label}</span>}
+              </Link>
+            ))}
+            {([
+              { label: "Catálogo", icon: Scissors, paths: ["/servicos", "/estoque"] },
+              { label: "Financeiro", icon: Wallet, paths: ["/financeiro", "/comissoes"] },
+              { label: "Gestão", icon: Gauge, paths: ["/gestao", "/relatorios", "/conferencia", "/historico"] },
+              { label: "Configurações", icon: Settings, paths: ["/configuracoes", "/usuarios"] },
+            ] as const).map((group) => {
+              const entries = group.paths.filter((path) =>
+                path === "/gestao" || path === "/historico" || (path === "/comissoes" && showCommissions) ||
+                visibleNav.some((item) => item.to === path));
+              if (!entries.length) return null;
+              const activeGroup = entries.some((path) => path === pathname);
+              const expanded = expandedGroup === group.label || (expandedGroup === null && activeGroup);
+              const labels: Record<string, string> = { "/gestao": "Central de gestão", "/historico": "Histórico", "/comissoes": "Comissões" };
+              return <div key={group.label}>
+                <button type="button" className={`nav-link w-full ${activeGroup ? "active" : ""}`}
+                  title={group.label} aria-expanded={expanded}
+                  onClick={() => { if (collapsed && !mobileOpen) setCollapsed(false); setExpandedGroup(expanded ? "closed" : group.label); }}>
+                  <group.icon />{(!collapsed || mobileOpen) && <><span className="flex-1 text-left">{group.label}</span><ChevronDown className={`size-4 ${expanded ? "rotate-180" : ""}`} /></>}
+                </button>
+                {expanded && (!collapsed || mobileOpen) && <div className="ml-5 border-l border-border pl-2">
+                  {entries.map((path) => <Link key={path} to={path}
+                    className={`nav-link text-sm ${pathname === path ? "active" : ""}`}
+                    aria-current={pathname === path ? "page" : undefined}
+                    onClick={() => { setMobileOpen(false); setExpandedGroup(group.label); }}>
+                    <span>{labels[path] ?? visibleNav.find((item) => item.to === path)?.label}</span>
+                  </Link>)}
+                </div>}
+              </div>;
+            })}
+          </> : <>
           {visibleNav.map((item) => (
             <Link
               key={item.to}
@@ -211,21 +251,12 @@ export function AppShell({ children }: { children: ReactNode }) {
               {(!collapsed || mobileOpen) && <span>{item.label}</span>}
             </Link>
           ))}
-          {currentMembership?.role === "manager" && <Link to="/gestao"
-            className={`nav-link ${pathname === "/gestao" ? "active" : ""}`}
-            title="Central de gestão" onClick={() => setMobileOpen(false)}>
-            <Gauge />{(!collapsed || mobileOpen) && <span>Central de gestão</span>}
-          </Link>}
-          {currentMembership?.role === "manager" && <Link to="/historico"
-            className={`nav-link ${pathname === "/historico" ? "active" : ""}`}
-            title="Histórico de alterações" onClick={() => setMobileOpen(false)}>
-            <History />{(!collapsed || mobileOpen) && <span>Histórico</span>}
-          </Link>}
           {showCommissions && <Link to="/comissoes"
             className={`nav-link commission-nav-link ${pathname === "/comissoes" ? "active" : ""}`}
             title="Comissões" onClick={() => setMobileOpen(false)}>
             <BadgePercent />{(!collapsed || mobileOpen) && <span>Comissões</span>}
           </Link>}
+          </>}
         </nav>
         <div className="sidebar-footer">
           {!collapsed && (
